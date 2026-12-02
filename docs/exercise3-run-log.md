@@ -108,9 +108,9 @@ $300 left, the planner selects 60 from North for $300, with 100 needed and 40 un
 without the sent order, it selects 60 for $300 with 160 needed and 100 uncovered. Both cases
 return a coverage warning. With the order due March 16, it is ignored for the deadline and
 the plan/warning match the no-order case: 60 planned, 160 needed, 100 uncovered. For orders
-of 50 units due March 2, March 3, and March 4, projected inventory on North's March 3
-lead-time date was 130, 130, and 80 respectively: receipts before or on that date count, and
-the later receipt does not. A fresh no-order plan with North overridden to 21 days remains
+of 50 units due March 1, March 2, March 3, and March 4, projected inventory on North's March 3
+lead-time date was 130, 130, 130, and 80 respectively: receipts before or on that date count,
+and the later receipt does not. A fresh no-order plan with North overridden to 21 days remains
 West 160 PAPER-A4 for $896.00.
 
 **Course quantity difference:** The exercise's 520 / $2,937 reference uses West's $25 order

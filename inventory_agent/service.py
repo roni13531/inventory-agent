@@ -471,7 +471,7 @@ class InventoryService:
         for row in options:
             arrival = as_of + timedelta(days=int(row["effective_lead_days"]))
             threshold = daily * int(row["effective_lead_days"]) + int(stock["safety_stock"])
-            projected_position = Decimal(current_position + sum(
+            projected_position = Decimal(int(stock["on_hand"]) + sum(
                 quantity for due,quantity in projection["receipts"].items() if due <= arrival
             ))
             suppliers.append({

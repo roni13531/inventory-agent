@@ -239,14 +239,14 @@ class PostgresRpcIntegrationTests(unittest.TestCase):
 
     def test_task4_orders_due_before_on_after_supplier_lead_date(self) -> None:
         results = []
-        for i,due in enumerate(("2026-03-02","2026-03-03","2026-03-04")):
+        for i,due in enumerate(("2026-03-01","2026-03-02","2026-03-03","2026-03-04")):
             self.conn.execute("SELECT inventory.reset_demo()")
             self.conn.execute("UPDATE inventory.stock SET on_hand=80 WHERE sku='PAPER-A4'")
             self._task4_sent_paper_order(50,due,f"task4-lead-{i}")
             result = self._task4_service().reorder_point("disruption","PAPER-A4")
             north = next(row for row in result["supplier_reorder_points"] if row["supplier_id"]=="north")
             results.append(north["projected_inventory_position"])
-        self.assertEqual(results,["130.00","130.00","80.00"])
+        self.assertEqual(results,["130.00","130.00","130.00","80.00"])
 
     def test_invalid_rpc_call_rolls_back_without_order_rows(self) -> None:
         from psycopg import Error
