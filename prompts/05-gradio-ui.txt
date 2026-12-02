@@ -1,0 +1,41 @@
+Exercise 3, task 1: a Gradio UI for the inventory agent. We are on branch exercise-3.
+
+Step 0. Save this whole prompt verbatim as prompts/05-gradio-ui.txt.
+
+Step 1. Read first, then give me a short plan (5-10 lines) before writing code:
+inventory_agent/agent.py (open_agent, new_thread_id, turn_config, run_turn or their
+equivalents), client.py, notebook_utils.py (reset scenario / advance clock helpers),
+scripts/build_notebook.py, and the notebook sections for reset and moving the clock.
+
+Step 2. Implement:
+- New module inventory_agent/ui.py with build_app(...) -> gr.Blocks, using the SAME
+  graph, tools, checkpointer and database as the notebook (no copy of the agent logic).
+- Chat: typing a request returns the agent's answer. While the agent works, stream
+  progress so the page shows which tool is being called (tool name only, no raw secrets).
+- Reloading the page continues the same conversation: keep the thread_id on the server
+  side (not only in gr.State), and on page load rebuild the chat history from the
+  checkpointer state of that thread.
+- Controls for a person, not the model: a dropdown + button to reset a chosen scenario,
+  and a control to move the simulated clock forward by N days. Reuse the existing
+  reset / receive_due RPCs. Resetting starts a new thread_id. These must NOT be tools.
+- A status panel showing simulated date, budget left, and the orders of the current run
+  (supplier, status, total, expected arrival). Refresh it after every answer, reset and
+  clock move.
+- Keys and DB password come only from the environment / Colab Secrets
+  (OPENAI_API_KEY, OPENAI_MODEL, SUPABASE_URL, SUPABASE_KEY, SUPABASE_DB_URI).
+  No textbox or field for keys on the page.
+- scripts/run_ui.py to launch locally from environment variables.
+- Add gradio and pytest to requirements.txt (pytest was missing).
+
+Step 3. Notebook: update scripts/build_notebook.py so it ALSO generates a new notebook
+notebooks/inventory_agent_extended.ipynb (stage4 notebook stays unchanged) with a
+section that launches the UI (share=True in Colab). Regenerate and validate both
+notebooks; no outputs, no secrets.
+
+Step 4. Tests (unit, no network, use fakes): status panel formatting, history rebuilt
+from a checkpointer state, reset/clock handlers call the RPCs, and an assertion that
+no tool name in the agent's tool list contains reset, receive or clock/advance.
+
+Step 5. Run TEST_DATABASE_URL=postgresql://roniriklin@127.0.0.1:55432/inventory_agent_exercise3_test
+.venv/bin/python -m pytest -q and report the count (expect >37, 0 skipped).
+Do not commit. Show me `git status` at the end.

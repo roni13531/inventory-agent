@@ -1,0 +1,28 @@
+Task 1 was checked manually in Colab through the gradio.live page. All five "Done when"
+checks passed: the agent answered (disruption: 164 PAP-A4 from West, $918.40, arrives
+2026-03-04), reloading the page kept the conversation, advancing the clock 3 days moved the
+date to 2026-03-04 and the order to "received", reset returned to 2026-03-01 / $20,000 /
+no orders / empty chat, and the page has no key fields.
+
+Two observed issues to fix, with tests:
+1. In the "Request" box, Enter only adds a new line; only Shift+Enter submits. A manager
+   would not guess this. Add a visible "Send" button wired to the same handler, keep
+   Shift+Enter working, clear the box after sending, and disable Send while the agent runs.
+   Add a unit test that both the button and the textbox submit call the chat handler.
+2. In Colab, after the pip install cell, the cell that imports gradio failed with
+   ImportError: cannot import name '_adapt_possessive' from 'packaging.version'.
+   It worked after Runtime -> Restart session and re-running the cells. Add a clear
+   markdown note right after the install cell ("If you see this ImportError, use
+   Runtime -> Restart session and run the cells again from the top"), and make the install
+   step safer if there is a simple way (for example pin packaging). Keep the stage4 notebook
+   unchanged.
+
+Also:
+- Step 0: save this prompt verbatim as prompts/06-gradio-ui-fixes.txt.
+- Create docs/exercise3-run-log.md with a "Task 1: Gradio UI" section listing the five
+  manual checks above and these two issues and their fixes.
+- Regenerate and validate the notebooks (no outputs, no secrets).
+- Run TEST_DATABASE_URL=postgresql://roniriklin@127.0.0.1:55432/inventory_agent_exercise3_test
+  .venv/bin/python -m pytest -q and report the count (0 skipped).
+- Secret-scan, show the file list, commit "Task 1: Send button, Colab restart note, run log",
+  and push to origin exercise-3.

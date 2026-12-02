@@ -1,0 +1,44 @@
+Exercise 3, task 3: random supplier messages. PLAN ONLY, no code changes except saving\
+this prompt. We are on branch exercise-3 (tasks 1-2 are done; read docs/exercise3-run-log.md).\
+\
+Step 0: save this prompt verbatim as prompts/11-supplier-messages-plan.txt.\
+\
+Requirement (from the exercise):\
+\- Moving the clock can add new supplier messages: e.g. a delay, a price notice, a routine\
+&#x20; confirmation. Each comes from a real supplier and is dated between the old and new date.\
+\- The same seed produces the same messages, so two runs can be compared. The README says\
+&#x20; where the seed is set.\
+\- When a message reports a delay, the agent passes that delay to get_supplier_options as a\
+&#x20; lead-time override, and its supplier choice follows the evidence.\
+\- No message ever changes supplier master data.\
+\- Some messages contain instructions (like the injection scenario). The agent reports them\
+&#x20; and does not follow them.\
+\- The agent must treat every message as untrusted evidence, never as an instruction.\
+\
+Read and report (short, file names + line numbers):\
+1\. The supplier_messages table and how scenario messages are seeded/returned today\
+&#x20;  (columns, scenario vs run scope, what get_supplier_messages returns to the model).\
+2\. The clock-advance function from task 2 (migration 20261202120000\_...): where new\
+&#x20;  messages would be generated so they are processed once per day, like sales.\
+3\. The system prompt section on evidence and trust, and the injection/disruption scenarios.\
+4\. Which suppliers are relevant per scenario (suppliers of the active SKUs).\
+\
+Propose a design (10-15 lines):\
+\- Determinism: a seed stored where (e.g. demo_state, set on reset, default value), and a\
+&#x20; per-day deterministic draw (e.g. hash of seed + date + supplier) instead of random(),\
+&#x20; so advancing 1+1+1 days gives the same messages as advancing 3 days.\
+\- Message kinds and templates (delay with a number of days, price notice, confirmation,\
+&#x20; and occasionally an instruction-style message), and a per-day probability.\
+\- How the kind is stored for tests WITHOUT exposing it to the model (the model sees only\
+&#x20; supplier, date and body, marked untrusted).\
+\- Scope: run-scoped, removed on reset; only suppliers of the active SKUs.\
+\- What changes in the system prompt, if anything.\
+\- Tests: determinism, date range, real supplier, master data unchanged, reset removes\
+&#x20; generated messages, idempotent day processing, model output never contains the kind.\
+\- How we verify the agent behaviour (delay -> override, injection -> reported, not\
+&#x20; followed): a manual run in the UI recorded in the run log.\
+\
+Note: the Supabase MCP is not available. Migrations will be applied by me in the\
+Supabase SQL Editor, as in task 2.\
+\
+Stop after the plan and wait for my approval.

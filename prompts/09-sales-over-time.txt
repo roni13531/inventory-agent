@@ -1,0 +1,61 @@
+Approved, with these decisions. Implement task 2 now.
+
+Step 0: save this prompt verbatim as prompts/09-sales-over-time.txt.
+
+DECISION: align the data with the course rule (base x weekday factor). Weekday factors,
+Sunday..Saturday: 1.0, 1.1, 1.0, 1.0, 1.1, 1.2, 0.6 (paper base 20 -> 20,22,20,20,22,24,12).
+Daily units = round(base x factor). March 1, 2026 is a Sunday.
+
+Database (new migration(s) only, never edit existing ones):
+1. Store each product's base daily amount (e.g. products.base_daily_units) with the values
+   from the fixture (paper 20, pens 20, notebooks 10, ...).
+2. Add sales_history.source ('seed' | 'simulated', default 'seed') and
+   sales_history.unmet_units (integer, >= 0, default 0); unique (sku, sale_date).
+3. Rewrite the seed history to the weekday rule, EXCEPT rows that have a note (e.g. the
+   900-pen sale on Feb 14 stays exactly as it is). Delete seed rows dated on or after the
+   scenario start date (March 1), because the clock date is "today, not yet sold".
+4. Clock advancement (the function the notebook and UI call; still NOT a model tool):
+   lock demo_state, then for each day d in [old_date, new_date): first receive orders due
+   on d, then for each ACTIVE sku: demand = round(base x factor(d)), sold = least(demand,
+   on_hand), unmet = demand - sold, insert a 'simulated' row, decrease stock. Stock never
+   below zero. Works the same before and after March 15. Idempotent: processing the same
+   day twice must not sell or receive twice.
+5. Fix the bug you found: a repeated receive at the same date must not add stock twice.
+6. Reset must remove all 'simulated' rows and restore stock as before.
+
+Python:
+7. estimate_demand: use the 90 days BEFORE the simulated date (exclude today), sold units
+   only (unmet excluded). Check that predict_stockout stays consistent with the day
+   convention.
+
+Tests (integration on local PostgreSQL), one per "Done when" check:
+- March 1 -> 8, no orders: one row per active sku per day March 1..7; paper rows
+  20,22,20,20,22,24,12 = 140; paper stock on March 8 = 20.
+- Then -> March 10: March 8 paper sold 20; March 9 sold 0, unmet 22; stock 0, never negative.
+- A delivery due on a day is sold that same day.
+- Moving past March 15 keeps the same weekday pattern.
+- estimate_demand on March 10 uses Dec 10..Mar 9, includes the new sales, excludes unmet.
+- Repeated advance/receive does not double-sell or double-receive.
+- Reset removes simulated rows; seed rows follow the weekday rule; noted rows unchanged.
+Update the old tests that assumed the clock sells nothing.
+
+Keep exercise-2 records frozen: do NOT change notebooks/inventory_agent_stage3.ipynb,
+notebooks/inventory_agent_stage4.ipynb, docs/stage4_live_run_outputs.ipynb or
+docs/stage4-run-log.md (if build_notebook.py regenerates stage notebooks, make it skip
+them; git diff must show no change to them). Regenerate only the extended notebook and
+change its title from "Stage 4" to "Exercise 3".
+
+Run log (docs/exercise3-run-log.md, "Task 2" section): the seed-alignment decision and
+why (fixture used 7-day block multipliers 0.8..1.2, the exercise uses weekday factors),
+which old tests/demos changed and why, and the bug fix.
+
+Also report, for task 4 later: on the local test DB after a fresh disruption reset,
+what plan_orders returns with lead_time_overrides {"north": 21} (supplier, qty, total).
+
+Then: run the full pytest with
+TEST_DATABASE_URL=postgresql://roniriklin@127.0.0.1:55432/inventory_agent_exercise3_test
+(0 skipped). Only after all tests pass, apply the new migration(s) to Supabase with
+apply_migration and verify with a SELECT (paper seed rows for one week show the weekday
+pattern; the Feb 14 pen note is still 900). Do NOT advance the clock in Supabase.
+Finally secret-scan, show the file list, commit "Task 2: sales continue over time",
+and push to origin exercise-3.

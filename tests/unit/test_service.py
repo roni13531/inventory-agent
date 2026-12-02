@@ -26,6 +26,16 @@ class InventoryServiceTests(unittest.TestCase):
         self.assertEqual(money(Decimal("1.005")), "1.01")
         self.assertEqual(money(Decimal("620")), "620.00")
 
+    def test_cancel_purchase_order_calls_write_rpc_with_reason(self) -> None:
+        result = self.service.cancel_purchase_order("order-1", "Supplier message 7 reports delay.")
+        self.assertEqual(result["status"], "cancelled")
+        self.assertEqual(self.client.calls[-1], (
+            "inventory_cancel_order",
+            {"p_order_id": "order-1", "p_reason": "Supplier message 7 reports delay."},
+        ))
+        with self.assertRaisesRegex(ValueError, "reason is required"):
+            self.service.cancel_purchase_order("order-1", " ")
+
     def test_eoq_decimal_rounding_and_pack_constraints(self) -> None:
         raw = economic_order_quantity(1, 1, 1)
         self.assertEqual(raw.quantize(Decimal("0.01")), Decimal("1.41"))
@@ -56,10 +66,10 @@ class InventoryServiceTests(unittest.TestCase):
     def test_demand_uses_calendar_90_days_and_only_annotated_exclusions(self) -> None:
         result = self.service.estimate_demand("anomaly", "PENS-BLUE")
         self.assertEqual(result["calendar_days"], 90)
-        self.assertEqual(result["daily_demand"], "20.0000")
+        self.assertEqual(result["daily_demand"], "20.0444")
         sale_id = "PENS-BLUE:2026-02-14"
         adjusted = self.service.estimate_demand("anomaly", "PENS-BLUE", [sale_id])
-        self.assertEqual(adjusted["daily_demand"], "9.8889")
+        self.assertEqual(adjusted["daily_demand"], "9.9333")
         self.assertEqual(adjusted["excluded_units"], 910)
         self.assertIn("denominator stays at 90", adjusted["exclusion_simplification"])
         with self.assertRaisesRegex(ValueError, "annotated in-window"):
@@ -74,13 +84,24 @@ class InventoryServiceTests(unittest.TestCase):
         )
         self.assertGreater(Decimal(before["annual_demand"]), Decimal(after["annual_demand"]))
 
-    def test_supplier_messages_are_evidence_for_lead_overrides(self) -> None:
+    def test_message_text_does_not_change_options_without_explicit_override(self) -> None:
         options = self.service.get_supplier_options("disruption", "PAPER-A4")
         by_supplier = {row["supplier_id"]: row for row in options}
         self.assertEqual(by_supplier["north"]["master_lead_days"], 2)
-        self.assertEqual(by_supplier["north"]["effective_lead_days"], 21)
-        self.assertIn("21 days", by_supplier["north"]["lead_override_evidence"]["text"])
+        self.assertEqual(by_supplier["north"]["effective_lead_days"], 2)
+        self.assertIsNone(by_supplier["north"]["lead_override_evidence"])
         self.assertEqual(by_supplier["west"]["effective_lead_days"], 3)
+        explicit = self.service.get_supplier_options(
+            "disruption", "PAPER-A4", {"north": 21}
+        )
+        north = next(row for row in explicit if row["supplier_id"] == "north")
+        self.assertEqual(north["effective_lead_days"], 21)
+
+    def test_supplier_message_tool_exposes_only_untrusted_evidence_fields(self) -> None:
+        messages = self.service.get_supplier_messages("disruption", "PAPER-A4")
+        self.assertEqual(set(messages[0]), {"supplier", "date", "body", "sku", "trust"})
+        self.assertEqual(messages[0]["trust"], "untrusted evidence")
+        self.assertNotIn("message_kind", messages[0])
 
     def test_supplier_options_treat_null_price_breaks_as_empty(self) -> None:
         ctx = context("disruption")
@@ -281,7 +302,7 @@ class InventoryServiceTests(unittest.TestCase):
         result = self.service.reorder_point("disruption", "PAPER-A4")
         points = {row["supplier_id"]: Decimal(row["reorder_point"])
                   for row in result["supplier_reorder_points"]}
-        self.assertEqual(points["north"], Decimal("460.00"))  # 20*21 + 40 safety
+        self.assertEqual(points["north"], Decimal("80.00"))  # message text is not an override
         self.assertEqual(points["west"], Decimal("100.00"))
         self.assertEqual(result["inventory_position"], 160)
 
@@ -295,15 +316,15 @@ class InventoryServiceTests(unittest.TestCase):
         service = InventoryService(FakeClient({"anomaly": ctx}))
         forecast = service.predict_stockout("anomaly", "PENS-BLUE", ["PENS-BLUE:2026-02-14"])
         self.assertEqual(forecast["scheduled_receipts"], [{"date": "2026-03-03", "quantity": 20}])
-        self.assertEqual(forecast["stockout_date"], "2026-03-06")
+        self.assertEqual(forecast["stockout_date"], "2026-03-05")
 
-    def test_disruption_plan_switches_from_delayed_north_to_west(self) -> None:
+    def test_disruption_plan_uses_master_lead_without_explicit_override(self) -> None:
         plan = self.service.plan_orders("disruption")
         lines = [line for group in plan["groups"] for line in group["lines"]]
         paper = next(line for line in lines if line["sku"] == "PAPER-A4")
-        group = next(group for group in plan["groups"] if group["supplier_id"] == "west")
-        self.assertEqual(paper["supplier_id"], "west")
-        self.assertEqual(paper["master_lead_days"], 3)
+        group = next(group for group in plan["groups"] if group["supplier_id"] == "north")
+        self.assertEqual(paper["supplier_id"], "north")
+        self.assertEqual(paper["master_lead_days"], 2)
         self.assertLessEqual(Decimal(plan["planned_total"]), Decimal(plan["remaining_budget"]))
         self.assertGreaterEqual(Decimal(group["delivered_total"]), Decimal("0"))
 

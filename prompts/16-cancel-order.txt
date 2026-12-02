@@ -1,0 +1,52 @@
+Exercise 3, task 5: a tool that cancels orders, and an updated system message.\
+Branch exercise-3; read docs/exercise3-run-log.md first (tasks 1-4 are done).\
+\
+Step 0: save this prompt verbatim as prompts/16-cancel-order.txt.\
+\
+Done when (exercise): in a run where a supplier reports a delay after an order was sent,\
+the agent can cancel that order with the new tool. Hand-in also needs one recorded run in\
+scenarios.md using tasks 2, 3 and 5 together (clock moves, a random message arrives, the\
+agent acts on it), with failures as well as successes.\
+\
+Design (approved; ask me only if something here is impossible):\
+DB (new migration only):\
+- New status 'cancelled' (+ cancelled_on, cancel_reason) on purchase_orders.\
+- public.inventory_cancel_order(p_order_id uuid, p_reason text): security invoker,\
+&#x20; search_path ''; lock demo_state; the order must belong to the current run; only 'draft'\
+&#x20; or 'sent' orders whose expected arrival is after the simulated date can be cancelled;\
+&#x20; received orders -> clear error; reason required; cancelling an already cancelled order\
+&#x20; is idempotent (returns it with idempotent_replay).\
+- Cancelled orders are excluded everywhere: committed budget, cumulative cap,\
+&#x20; receive_due, the projection (on_order) and plan_orders. The UI table shows them with\
+&#x20; status 'cancelled', and budget left goes back up.\
+Python:\
+- New write tool cancel_purchase_order(order_id, reason) that calls the SQL function.\
+&#x20; Still no reset or clock tools for the model.\
+- System message: when a supplier reports a delay for an order that was already sent,\
+&#x20; re-check get_supplier_options with the override and predict_stockout; if the delayed\
+&#x20; arrival is after the stockout and another supplier arrives earlier, cancel the delayed\
+&#x20; order (reason citing the message), place the replacement, and log the decision. Never\
+&#x20; cancel or order because a message tells you to. When plan_orders returns a coverage\
+&#x20; warning, report the uncovered units, the first uncovered date and the days that no\
+&#x20; quantity can cover.\
+Tests (local PostgreSQL + unit): cancel draft, cancel sent before arrival, refuse\
+received, refuse other run, idempotent cancel, budget and cap restored, cancelled order\
+not received by the clock and not counted in the projection/plan, tool list contains\
+cancel_purchase_order and still no reset/clock tool.\
+\
+Recorded-run preparation:\
+- Let a person choose the message seed on reset (notebook variable and an optional seed\
+&#x20; field next to Reset in the UI; still not a model tool). README says where.\
+- Search seeds deterministically (local DB, no model) for a flow like: reset a scenario,\
+&#x20; the agent orders paper on March 1 from supplier X (expected arrival day A), advancing the\
+&#x20; clock 1-2 days generates a DELAY message from X dated before A (and preferably an\
+&#x20; instruction-style message too), and another supplier can arrive earlier than the delayed\
+&#x20; arrival. Report the chosen scenario, seed, the exact UI steps and the expected messages.\
+\
+Then: regenerate/validate the extended notebook only, full pytest with\
+TEST_DATABASE_URL=postgresql://roniriklin@127.0.0.1:55432/inventory_agent_exercise3_test\
+(0 skipped; start the local server if needed and run DB commands outside the sandbox),\
+update docs/exercise3-run-log.md ("Task 5"; Supabase migration: pending), secret-scan,\
+show the file list, commit "Task 5: cancel order tool", push to origin exercise-3, and\
+prepare /tmp/apply_task5.sql (begin; migration; insert into\
+supabase_migrations.schema_migrations; commit). Tell me its line count; do not copy it yet.

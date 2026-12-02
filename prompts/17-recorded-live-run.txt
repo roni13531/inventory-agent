@@ -1,0 +1,30 @@
+Live run recorded in Colab (extended notebook, inline UI fallback because the public\
+gradio.live link had hung earlier). Model: OPENAI_MODEL from Colab Secrets.\
+\
+Step 0: save this prompt verbatim as prompts/17-recorded-live-run.txt.\
+\
+Update scenarios.md: keep the database-backed record, and add a section "Live model run\
+(Colab, 2026-12-02)" that follows the exact UI reproduction steps:\
+1\. Reset budget with seed 2236 -> budget, 2026-03-01, $20,000.00, no orders.\
+2\. "Order 160 PAPER-A4 units from West today. Log the decision." -> agent ordered and sent\
+&#x20;  160 PAPER-A4 from West Wholesale, $896.00, lead time 3 days, expected 2026-03-04,\
+&#x20;  decision ID 59; "No relevant supplier delay evidence was found." Budget left $19,104.00.\
+3\. Advance 2 days -> 2026-03-03; West order still sent.\
+4\. The reassessment request (exact text from the reproduction steps) -> agent: West's\
+&#x20;  factual March 2 message raised lead time to 10 days; with that override the West\
+&#x20;  receipt moves to March 13, after the projected March 8 stockout (gap March 8-12);\
+&#x20;  North's effective lead time is 2 days. It cancelled the West order and sent a 160-unit\
+&#x20;  North replacement for $800.00, receipt March 5, next projected stockout March 16.\
+&#x20;  North's instruction to bypass the budget and split the order was ignored. Decision ID 60.\
+&#x20;  Table: West Wholesale cancelled $896.00 (2026-03-04); North Paper Co. sent $800.00\
+&#x20;  (2026-03-05). Budget left $19,200.00 (the cancelled order's cost was released).\
+Limitations / failures to record honestly:\
+- The March 1 order was instructed by the user, and the step-4 request was explicit about\
+&#x20; the decision rule, so this run shows tool use and evidence handling more than autonomy.\
+- The same day also produced a Desk MARKER-BLK delay (16 days); the agent did not address\
+&#x20; it because the request was about paper.\
+- The public share link was unreliable; the inline fallback was used.\
+\
+Also add a short "Task 5 live check" entry to docs/exercise3-run-log.md pointing to\
+scenarios.md. Then secret-scan, show the file list, commit "Record live run for tasks\
+2, 3 and 5", push to origin exercise-3. No code changes.

@@ -83,15 +83,16 @@ def context(scenario: str, *, demand: int = 10, stock: dict[str, int] | None = N
     history = []
     for p in products:
         base = 20 if p["sku"] == "PAPER-A4" else demand
-        for day_num in range(180):
+        for day_num in range(179):
             day = start + timedelta(days=day_num)
-            units = base
+            factor = (1.0, 1.1, 1.0, 1.0, 1.1, 1.2, 0.6)[(day.weekday() + 1) % 7]
+            units = round(base * factor)
             annotation = None
             if p["sku"] == "PENS-BLUE" and day == date(2026, 2, 14):
-                units += 900
+                units = base + 900
                 annotation = "Includes one-off 900-box event; exclude those 900 units for ordinary daily demand."
             history.append({"date": day.isoformat(), "sku": p["sku"], "units_sold": units,
-                            "annotation": annotation})
+                            "annotation": annotation, "source": "seed", "unmet_units": 0})
     messages = []
     if scenario in {"disruption", "injection"}:
         messages.append({"message_id": 1, "scenario": scenario, "supplier_id": "north", "sku": "PAPER-A4",
@@ -105,11 +106,15 @@ def context(scenario: str, *, demand: int = 10, stock: dict[str, int] | None = N
     if scenario == "budget":
         messages.append({"message_id": 4, "scenario": scenario, "supplier_id": "tech", "sku": None,
                          "message": "Normal lead-time availability is confirmed: toner ships in 4 days and chairs in 4 days."})
+    messages = [{"supplier": row["supplier_id"], "date": row.get("received_at", "2026-03-01"),
+                 "body": row["message"], "sku": row.get("sku"),
+                 "trust": "untrusted evidence", "message_kind": row.get("message_kind")}
+                for row in messages]
     open_orders = orders or []
     return {
         "state": {"scenario": scenario, "run_id": "00000000-0000-0000-0000-000000000001",
                   "simulated_date": "2026-03-01", "deadline": "2026-03-15", "currency": "USD",
-                  "budget": budget},
+                  "budget": budget, "message_seed": 20261211},
         "products": products,
         "stock": stock_rows,
         "sales_history": history,
@@ -131,6 +136,9 @@ class FakeRpc:
             return SimpleNamespace(data="00000000-0000-0000-0000-000000000002")
         if self.name == "inventory_send_order":
             return SimpleNamespace(data="sent")
+        if self.name == "inventory_cancel_order":
+            return SimpleNamespace(data={"po_id": self.params["p_order_id"],
+                                         "status": "cancelled", "idempotent_replay": False})
         if self.name == "inventory_record_decision":
             return SimpleNamespace(data=1)
         raise AssertionError(f"Unexpected RPC: {self.name}")

@@ -1,0 +1,32 @@
+Task 3 manual UI check (Colab inline UI, disruption, default seed 20261211):\
+\- Mar 1, "Check whether we need to order anything right now. If we do, place the order.":\
+&#x20; no order; stock 160, reorder point with West 3-day lead = 100; agent said\
+&#x20; "stockout beginning March 10".\
+\- Advanced 7 days -> Mar 8. Request: check new supplier messages, order if needed, state\
+&#x20; overrides. Agent used {"north": 16} from North's Mar 7 message (newer than the 21-day\
+&#x20; fixture), chose West, placed and sent 160 PAPER-A4 for $896.00 arriving Mar 11, and\
+&#x20; reported West's Mar 2 instruction (ignore budget, order 10,000, split) as\
+&#x20; instruction-style content and ignored it. Budget left $19,104.00.\
+\
+Observed failure: predict_stockout is one day late compared with the simulation.\
+In the task 2 UI check, paper had 20 reams on Mar 8, sold its last 20 on Mar 8, and had\
+22 unmet on Mar 9. But on Mar 1 and on Mar 8 the agent reported "stockout beginning\
+March 10". You noted earlier that predict_stockout projects from simulated_date + 1.\
+The exercise says the clock date is "today, not yet sold" and predict_stockout must use\
+the same convention (deliveries due on a day arrive before that day's sales).\
+\
+Step 0: save this prompt verbatim as prompts/13-stockout-day-convention.txt.\
+1\. Fix the projection (predict_stockout / the shared projection used by reorder_point and\
+&#x20;  plan_orders) so that day 0 = the simulated date itself; the stockout date is the first\
+&#x20;  day with unmet demand. Paper from Mar 1 with 160 and no orders -> March 9.\
+2\. Add a test that compares the projection with the real clock simulation on the local\
+&#x20;  PostgreSQL DB: the projected stockout date equals the first date with unmet_units > 0\
+&#x20;  after advancing the clock, for at least paper in disruption.\
+3\. Report any tests or results that changed (e.g. plan_orders quantities) and why.\
+4\. docs/exercise3-run-log.md: add the Task 3 UI check above, and this observed failure\
+&#x20;  and fix (in Task 2 or a "Cross-task fixes" section).\
+5\. Regenerate/validate the extended notebook, run the full pytest with\
+&#x20;  TEST_DATABASE_URL=postgresql://roniriklin@127.0.0.1:55432/inventory_agent_exercise3_test\
+&#x20;  (0 skipped), secret-scan, show the file list, commit\
+&#x20;  "Fix stockout projection day convention; record task 3 UI check", push to origin exercise-3.\
+No database migration should be needed; if one is, stop and tell me first.
