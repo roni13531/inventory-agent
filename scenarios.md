@@ -1,5 +1,4 @@
-# Exercise 3 recorded scenarios
-
+# Exercise 6 recorded 
 ## Task 2 + Task 3 + Task 5: delayed paper order (seed 2236)
 
 **Scenario:** `budget` · **seed:** `2236` · **initial date:** 2026-03-01
