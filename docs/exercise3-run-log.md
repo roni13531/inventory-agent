@@ -219,3 +219,7 @@ received/blank-reason cancellation, and that a cancelled order is not received.
 
 The full PostgreSQL-backed suite passed **66 tests, 9 subtests, 0 skipped** against the
 requested local test database. Supabase migration: **pending**.
+
+**Task 5 live check:** Recorded the Colab live model run, its outcomes, and its limitations in
+[`scenarios.md`](../scenarios.md). It uses seed `2236` and combines clock movement, random
+supplier messages, delay-aware cancellation, replacement, and decision logging.
