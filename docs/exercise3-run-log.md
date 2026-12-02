@@ -1,5 +1,43 @@
 # Exercise 3 Run Log
 
+## Task 2: Sales continue over time
+
+The fixture was aligned with the course rule. Its original migration used repeating
+seven-day block multipliers from 0.8 to 1.2; it did not encode weekday factors. A new
+migration stores each product's base daily units and rewrites ordinary seed rows to the
+Sunday-through-Saturday factors. The annotated February 14 pen event remains unchanged,
+and seed rows on and after March 1 are removed because March 1 is “today, not yet sold.”
+
+Clock advancement now processes each elapsed day, receives due orders before that day's
+sales, records fulfilled and unmet units, and limits sales to active scenario SKUs. The
+same rule applies after March 15. Reset removes simulated rows and restores fixture stock.
+Demand estimation uses the prior 90 dates, excludes today and unmet units, and keeps the
+forecast's tomorrow-first convention. Repeated receipt now adds stock only for orders newly
+transitioned from sent to received.
+
+Integration review found two migration regressions and fixed them: the revised context RPC
+preserves empty price-break arrays as `[]`, and receipt stock changes are driven only by
+orders newly transitioned to `received`, so a retry cannot add stock twice. The original
+clock also rejected dates after the March 15 deadline; the new clock permits later dates so
+sales continue beyond the deadline. Its post-deadline integration check asserts daily
+demand as `units_sold + unmet_units`, since paper stock is exhausted by then.
+
+Updated the PostgreSQL lifecycle test because its old `before + receipt` stock expectation
+ignored sales during the three elapsed days. The optional lifecycle demo now reports those
+sales and checks `before - elapsed sales + receipt`. The notebook structure test now checks
+the generated Exercise 3 notebook; the generator no longer rewrites frozen Stage 3 or Stage
+4 notebooks. No stage 3/4 notebooks or the stage 4 run log were changed. The full
+PostgreSQL-backed run passed **52 tests, 9 subtests, 0 skipped** against the supplied
+disposable local test database.
+
+Fresh-reset planning reference for task 4: with the disruption message applying North's
+21-day lead override, `plan_orders` selects West for 160 PAPER-A4 at a delivered total of
+$896.00. North's effective lead remains 21 days; the weekday-aligned 90-day paper average
+yields a 160-unit requirement. The exercise expects 520 reams for $2,937; this difference
+will be addressed in task 4.
+
+Supabase migration: pending
+
 ## Task 1: Gradio UI
 
 The first Colab run was manually checked through the `gradio.live` page. All five reported

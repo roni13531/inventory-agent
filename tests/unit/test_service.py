@@ -56,10 +56,10 @@ class InventoryServiceTests(unittest.TestCase):
     def test_demand_uses_calendar_90_days_and_only_annotated_exclusions(self) -> None:
         result = self.service.estimate_demand("anomaly", "PENS-BLUE")
         self.assertEqual(result["calendar_days"], 90)
-        self.assertEqual(result["daily_demand"], "20.0000")
+        self.assertEqual(result["daily_demand"], "20.0444")
         sale_id = "PENS-BLUE:2026-02-14"
         adjusted = self.service.estimate_demand("anomaly", "PENS-BLUE", [sale_id])
-        self.assertEqual(adjusted["daily_demand"], "9.8889")
+        self.assertEqual(adjusted["daily_demand"], "9.9333")
         self.assertEqual(adjusted["excluded_units"], 910)
         self.assertIn("denominator stays at 90", adjusted["exclusion_simplification"])
         with self.assertRaisesRegex(ValueError, "annotated in-window"):

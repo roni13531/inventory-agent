@@ -10,7 +10,7 @@ from langchain_core.messages import AIMessage
 
 
 ROOT = Path(__file__).resolve().parents[2]
-NOTEBOOK = ROOT / "notebooks" / "inventory_agent_stage4.ipynb"
+NOTEBOOK = ROOT / "notebooks" / "inventory_agent_extended.ipynb"
 
 
 class ScriptedModel:
@@ -88,6 +88,7 @@ class InlineNotebookTests(unittest.TestCase):
 
     def test_notebook_structure_and_outputs_are_clean(self):
         notebook = json.loads(NOTEBOOK.read_text())
+        self.assertIn("# Exercise 3:", "".join(notebook["cells"][0]["source"]))
         self.assertEqual(notebook["nbformat"], 4)
         self.assertGreaterEqual(notebook["nbformat_minor"], 5)
         ids = [cell.get("id") for cell in notebook["cells"]]
@@ -99,8 +100,12 @@ class InlineNotebookTests(unittest.TestCase):
                 self.assertIsNone(cell["execution_count"])
                 self.assertEqual(cell["outputs"], [])
                 text = "".join(cell["source"])
-                if not text.lstrip().startswith("%"):
-                    compile(text, "notebook-code-cell", "exec")
+                compilable = "\n".join(
+                    line for line in text.splitlines()
+                    if not line.lstrip().startswith("%")
+                )
+                if compilable.strip():
+                    compile(compilable, "notebook-code-cell", "exec")
                 self.assertNotIn("from inventory_agent", text)
                 self.assertNotIn("import inventory_agent", text)
         all_text = "\n".join("".join(c.get("source", [])) for c in notebook["cells"])

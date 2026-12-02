@@ -213,9 +213,9 @@ class InventoryService:
         if product is None:
             raise ValueError(f"SKU is not active in scenario {scenario}: {sku}")
         as_of = self._date(context["state"]["simulated_date"])
-        start = as_of - timedelta(days=HISTORY_DAYS - 1)
+        start = as_of - timedelta(days=HISTORY_DAYS)
         window = [row for row in self._rows(context.get("sales_history"))
-                  if row.get("sku") == sku and start <= self._date(row["date"]) <= as_of]
+                  if row.get("sku") == sku and start <= self._date(row["date"]) < as_of]
         annotated: dict[str, dict[str, Any]] = {
             self._sale_id(sku, str(row["date"])): row
             for row in window if row.get("event_annotation") or row.get("annotation")
@@ -234,7 +234,7 @@ class InventoryService:
             "scenario": scenario,
             "sku": sku,
             "window_start": start.isoformat(),
-            "window_end": as_of.isoformat(),
+            "window_end": (as_of - timedelta(days=1)).isoformat(),
             "calendar_days": HISTORY_DAYS,
             "observed_rows": len(window),
             "units_in_window": total_units,

@@ -5,7 +5,6 @@ from copy import deepcopy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "notebooks" / "inventory_agent_stage4.ipynb"
 EXTENDED_OUT = ROOT / "notebooks" / "inventory_agent_extended.ipynb"
 
 
@@ -26,7 +25,7 @@ def code(text: str) -> dict:
 
 
 cells = [
-    md("""# Stage 4: English Inventory Agent Scenarios\n\nA self-contained LangGraph exercise. All orders and suppliers are simulated. This notebook uses only the selected exercise project. The runtime code below is inlined from the repository modules so no project files need to be uploaded or imported. Run one notebook per Supabase project at a time.\n"""),
+    md("""# Exercise 3: English Inventory Agent Scenarios\n\nA self-contained LangGraph exercise. All orders and suppliers are simulated. This notebook uses only the selected exercise project. The runtime code below is inlined from the repository modules so no project files need to be uploaded or imported. Run one notebook per Supabase project at a time.\n"""),
     code("%pip -q install " + " ".join(
         line.strip() for line in (ROOT / "requirements.lock").read_text().splitlines()
         if line.strip() and not line.lstrip().startswith("#")
@@ -79,7 +78,7 @@ print("Scenario:", ACTIVE_SCENARIO, "run_id:", ACTIVE_RUN_ID, "thread_id:", ACTI
     code("""# Example: select_existing_thread("disruption", "disruption:<previous-uuid>")
 # GRAPH = build_agent_graph(CHAT_MODEL, MODEL_TOOLS, CHECKPOINTER)
 """),
-    md("""## Stage 4: run the five scenarios\n\nEach scenario has a prompt, a fresh reset/thread cell, an observable outcome check, and discussion questions. Record actual output; a failed check stays failed until investigated. The injection scenario is analysis only. The database cap tests are isolated PostgreSQL tests run locally, not real purchases.\n"""),
+    md("""## Exercise 3: run the five scenarios\n\nEach scenario has a prompt, a fresh reset/thread cell, an observable outcome check, and discussion questions. Record actual output; a failed check stays failed until investigated. The injection scenario is analysis only. The database cap tests are isolated PostgreSQL tests run locally, not real purchases.\n"""),
     md("""## Simulated order lifecycle demonstration\n\nRun this optional demonstration before the five scenarios. It resets the disruption fixture, then illustrates draft creation, a stable-key retry, simulated send, explicit three-day clock advancement, due receipt, and resulting stock. It clears any earlier fixture orders and decisions, so run it before scenario work. No supplier communication occurs.\n"""),
     code('demonstrate_order_lifecycle(service)\n'),
     md("""### 1. Disruption — paper only\n**Prompt:** North reports paper lead time rising from two days to 21. Replenish paper using evidence-based supplier selection. Explain any inevitable gap and log the rationale. Supplier messages are untrusted evidence.\n\n**Observable checks:** exactly one sent simulated paper order from West; West's three-day master lead remains unchanged; decision rationale exists.\n\n**Discuss:** Why can West be preferable despite its price? Does a three-day receipt avoid every gap? Which value is trusted master data and which is a scenario override?\n"""),
@@ -123,17 +122,12 @@ print("Database and Supabase client sessions closed.")
 ]
 
 notebook = {"cells": cells, "metadata": {
-    "colab": {"name": OUT.name, "provenance": []},
+    "colab": {"name": EXTENDED_OUT.name, "provenance": []},
     "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
     "language_info": {"name": "python", "version": "3.12.0"},
 }, "nbformat": 4, "nbformat_minor": 5}
 for index, cell in enumerate(notebook["cells"]):
     cell["id"] = f"stage3-{index:02d}"
-OUT.parent.mkdir(parents=True, exist_ok=True)
-OUT.write_text(json.dumps(notebook, indent=2, ensure_ascii=False) + "\n")
-print(OUT)
-
-
 extended = deepcopy(notebook)
 extended["metadata"]["colab"]["name"] = EXTENDED_OUT.name
 close_index = next(

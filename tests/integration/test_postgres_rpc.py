@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import unittest
+from datetime import date
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -69,7 +70,7 @@ class PostgresRpcIntegrationTests(unittest.TestCase):
     def test_context_rpc_returns_seeded_rows(self) -> None:
         row = self.conn.execute("SELECT public.inventory_get_context('anomaly')").fetchone()[0]
         self.assertEqual(row["state"]["scenario"], "anomaly")
-        self.assertEqual(len(row["sales_history"]), 180)
+        self.assertEqual(len(row["sales_history"]), 179)
         event = next(r for r in row["sales_history"] if r["date"] == "2026-02-14")
         self.assertIn("900 units", event["annotation"])
 
@@ -146,8 +147,134 @@ class PostgresRpcIntegrationTests(unittest.TestCase):
         self.conn.execute("SELECT inventory.advance_clock('disruption',3)")
         self.assertEqual(self.conn.execute("SELECT inventory.receive_due_orders('disruption')").fetchone()[0], 1)
         self.assertEqual(self.conn.execute("SELECT inventory.receive_due_orders('disruption')").fetchone()[0], 0)
-        self.assertEqual(self.conn.execute("SELECT on_hand FROM inventory.stock WHERE sku='PAPER-A4'").fetchone()[0], before + 20)
+        self.assertEqual(self.conn.execute("SELECT on_hand FROM inventory.stock WHERE sku='PAPER-A4'").fetchone()[0], before - 62 + 20)
         self.assertEqual(self.conn.execute("SELECT inventory.current_on_order('disruption','PAPER-A4')").fetchone()[0], 0)
+
+    def test_weekday_sales_stock_and_active_sku_rows(self) -> None:
+        self.conn.execute("SELECT inventory.advance_clock('budget',7)")
+        rows = self.conn.execute("""
+            SELECT sale_date,units_sold,unmet_units,source FROM inventory.sales_history
+            WHERE sku='PAPER-A4' AND sale_date >= DATE '2026-03-01'
+            ORDER BY sale_date
+        """).fetchall()
+        self.assertEqual([r[1] for r in rows], [20,22,20,20,22,24,12])
+        self.assertTrue(all(r[2] == 0 and r[3] == "simulated" for r in rows))
+        self.assertEqual(len(rows), 7)
+        self.assertEqual(self.conn.execute("SELECT on_hand FROM inventory.stock WHERE sku='PAPER-A4'").fetchone()[0], 20)
+        self.assertEqual(self.conn.execute("""
+            SELECT count(*) FROM inventory.sales_history h
+            JOIN inventory.products p USING (sku)
+            WHERE h.source='simulated' AND h.sale_date >= DATE '2026-03-01'
+              AND h.sale_date < DATE '2026-03-08'
+              AND p.active_scenarios @> ARRAY['budget']
+        """).fetchone()[0], 84)
+
+    def test_unmet_demand_is_recorded_without_negative_stock(self) -> None:
+        self.conn.execute("SELECT inventory.advance_clock('disruption',9)")
+        rows = self.conn.execute("""
+            SELECT sale_date,units_sold,unmet_units FROM inventory.sales_history
+            WHERE sku='PAPER-A4' AND sale_date IN (DATE '2026-03-08',DATE '2026-03-09')
+            ORDER BY sale_date
+        """).fetchall()
+        self.assertEqual(rows, [(date(2026,3,8),20,0),(date(2026,3,9),0,22)])
+        self.assertEqual(self.conn.execute("SELECT on_hand FROM inventory.stock WHERE sku='PAPER-A4'").fetchone()[0], 0)
+        self.assertGreaterEqual(self.conn.execute("SELECT min(on_hand) FROM inventory.stock").fetchone()[0], 0)
+
+    def test_due_delivery_is_received_before_same_day_sales(self) -> None:
+        po_id = self.conn.execute(
+            "SELECT public.inventory_create_draft(%s,%s,%s,%s::jsonb)",
+            ("disruption","west","disruption:same-day",
+             '[{"sku":"PAPER-A4","quantity":20}]'),
+        ).fetchone()[0]
+        self.conn.execute("SELECT public.inventory_send_order(%s)", (po_id,))
+        self.conn.execute("UPDATE inventory.purchase_orders SET due_date=DATE '2026-03-08' WHERE po_id=%s", (po_id,))
+        self.conn.execute("SELECT inventory.advance_clock('disruption',9)")
+        day_row = self.conn.execute("""
+            SELECT units_sold,unmet_units FROM inventory.sales_history
+             WHERE sku='PAPER-A4' AND sale_date=DATE '2026-03-08'
+        """).fetchone()
+        self.assertEqual(day_row, (20,0))
+        self.assertEqual(self.conn.execute("SELECT status FROM inventory.purchase_orders WHERE po_id=%s", (po_id,)).fetchone()[0], "received")
+
+    def test_weekday_pattern_continues_after_march_15(self) -> None:
+        self.conn.execute("SELECT inventory.advance_clock('disruption',22)")
+        rows = self.conn.execute("""
+            SELECT extract(dow FROM sale_date)::integer,units_sold+unmet_units
+            FROM inventory.sales_history
+            WHERE sku='PAPER-A4' AND sale_date BETWEEN DATE '2026-03-15' AND DATE '2026-03-21'
+            ORDER BY sale_date
+        """).fetchall()
+        self.assertEqual(rows, [(0,20),(1,22),(2,20),(3,20),(4,22),(5,24),(6,12)])
+
+    def test_demand_window_is_prior_90_days_and_excludes_unmet(self) -> None:
+        self.conn.execute("SELECT inventory.advance_clock('disruption',9)")
+        context = self.conn.execute("SELECT public.inventory_get_context('disruption')").fetchone()[0]
+        from inventory_agent.service import InventoryService
+        from tests.helpers import FakeClient
+        service = InventoryService(FakeClient({"disruption": context}))
+        estimate = service.estimate_demand("disruption","PAPER-A4")
+        self.assertEqual((estimate["window_start"],estimate["window_end"]),("2025-12-10","2026-03-09"))
+        self.assertEqual(estimate["units_in_window"], sum(
+            r["units_sold"] for r in context["sales_history"]
+            if r["sku"]=="PAPER-A4" and "2025-12-10"<=r["date"]<"2026-03-10"
+        ))
+        self.assertEqual(next(r for r in context["sales_history"] if r["sku"]=="PAPER-A4" and r["date"]=="2026-03-09")["unmet_units"],22)
+
+    def test_repeat_advance_receive_and_reset_are_idempotent(self) -> None:
+        self.conn.execute("SELECT inventory.advance_clock('disruption',7)")
+        paper_before = self.conn.execute("SELECT on_hand FROM inventory.stock WHERE sku='PAPER-A4'").fetchone()[0]
+        rows_before = self.conn.execute("SELECT count(*) FROM inventory.sales_history WHERE source='simulated'").fetchone()[0]
+        self.conn.execute("SELECT inventory.advance_clock('disruption',0)")
+        self.assertEqual(self.conn.execute("SELECT on_hand FROM inventory.stock WHERE sku='PAPER-A4'").fetchone()[0],paper_before)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM inventory.sales_history WHERE source='simulated'").fetchone()[0],rows_before)
+        po_id = self.conn.execute(
+            "SELECT public.inventory_create_draft(%s,%s,%s,%s::jsonb)",
+            ("disruption","west","disruption:repeat-receipt",
+             '[{"sku":"PAPER-A4","quantity":20}]'),
+        ).fetchone()[0]
+        self.conn.execute("SELECT public.inventory_send_order(%s)",(po_id,))
+        self.conn.execute("UPDATE inventory.purchase_orders SET due_date=DATE '2026-03-08' WHERE po_id=%s",(po_id,))
+        self.assertEqual(self.conn.execute("SELECT inventory.receive_due_orders('disruption')").fetchone()[0],1)
+        after_once = self.conn.execute("SELECT on_hand FROM inventory.stock WHERE sku='PAPER-A4'").fetchone()[0]
+        self.assertEqual(self.conn.execute("SELECT inventory.receive_due_orders('disruption')").fetchone()[0],0)
+        self.assertEqual(self.conn.execute("SELECT on_hand FROM inventory.stock WHERE sku='PAPER-A4'").fetchone()[0],after_once)
+        self.conn.execute("SELECT inventory.reset_demo()")
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM inventory.sales_history WHERE source='simulated'").fetchone()[0],0)
+        self.assertEqual(self.conn.execute("SELECT on_hand FROM inventory.stock WHERE sku='PAPER-A4'").fetchone()[0],160)
+
+    def test_seed_weekday_rule_and_noted_event_survive_reset(self) -> None:
+        self.conn.execute("SELECT inventory.advance_clock('disruption',7)")
+        self.conn.execute("SELECT inventory.reset_demo()")
+        rows = self.conn.execute("""
+            SELECT extract(dow FROM sale_date)::integer,units_sold FROM inventory.sales_history
+            WHERE sku='PAPER-A4' AND sale_date BETWEEN DATE '2026-02-22' AND DATE '2026-02-28'
+            ORDER BY sale_date
+        """).fetchall()
+        self.assertEqual(rows,[(0,20),(1,22),(2,20),(3,20),(4,22),(5,24),(6,12)])
+        event = self.conn.execute("""
+            SELECT units_sold,event_annotation FROM inventory.sales_history
+            WHERE sku='PENS-BLUE' AND sale_date=DATE '2026-02-14'
+        """).fetchone()
+        self.assertEqual(event[0],920)
+        self.assertIn("900-box event",event[1])
+
+    def test_disruption_plan_reference_for_task4_with_north_21_day_override(self) -> None:
+        from inventory_agent.service import InventoryService
+        from tests.helpers import FakeClient
+
+        context = self.conn.execute(
+            "SELECT public.inventory_get_context('disruption')"
+        ).fetchone()[0]
+        service = InventoryService(FakeClient({"disruption": context}))
+        plan = service.plan_orders("disruption")
+        group = next(group for group in plan["groups"] if group["supplier_id"] == "west")
+        paper = next(line for line in group["lines"] if line["sku"] == "PAPER-A4")
+        self.assertEqual((paper["supplier_id"],paper["quantity"],group["delivered_total"]),
+                         ("west",160,"896.00"))
+        self.assertEqual(paper["lead_days"],3)
+        north = next(option for option in service.get_supplier_options("disruption","PAPER-A4")
+                     if option["supplier_id"] == "north")
+        self.assertEqual(north["effective_lead_days"],21)
 
     def test_checkpoint_thread_survives_connection_replacement_without_model(self) -> None:
         from langchain_core.messages import AIMessage, HumanMessage

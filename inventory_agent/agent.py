@@ -463,6 +463,12 @@ def demonstrate_order_lifecycle(service: Any, scenario: str = "disruption") -> d
     repeat_send = service.send_purchase_order(str(first["po_id"]))
     after_send = next(row for row in service.list_inventory(scenario) if row["sku"] == sku)
     new_date = advance_clock(scenario, 3)
+    elapsed_sales = sum(
+        int(row["units_sold"])
+        for row in service.get_sales_history(scenario, sku)
+        if row.get("source") == "simulated"
+        and "2026-03-01" <= str(row["date"]) < new_date
+    )
     received_once = receive_due(scenario)
     after_receipt = next(row for row in service.list_inventory(scenario) if row["sku"] == sku)
     received_twice = receive_due(scenario)
@@ -473,7 +479,7 @@ def demonstrate_order_lifecycle(service: Any, scenario: str = "disruption") -> d
                   "on_hand": after_draft["on_hand"], "on_order": after_draft["on_order"]},
         "sent": {"first": first_send["status"], "repeat": repeat_send["status"],
                  "on_hand": after_send["on_hand"], "on_order": after_send["on_order"]},
-        "receipt": {"date": new_date, "first_count": received_once,
+        "receipt": {"date": new_date, "sales_units": elapsed_sales, "first_count": received_once,
                     "second_count": received_twice, "on_hand_after_first": after_receipt["on_hand"],
                     "final_on_hand": final_stock["on_hand"], "final_on_order": final_stock["on_order"]},
     }
@@ -485,7 +491,8 @@ def demonstrate_order_lifecycle(service: Any, scenario: str = "disruption") -> d
         and after_send["on_hand"] == before["on_hand"]
         and after_send["on_order"] == quantity,
         "due receipt is idempotent and adds stock once": received_once == 1
-        and received_twice == 0 and final_stock["on_hand"] == before["on_hand"] + quantity
+        and received_twice == 0
+        and final_stock["on_hand"] == before["on_hand"] - elapsed_sales + quantity
         and final_stock["on_order"] == 0,
     }
     report["all_passed"] = all(report["checks"].values())

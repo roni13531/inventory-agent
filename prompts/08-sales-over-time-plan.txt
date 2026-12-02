@@ -1,0 +1,42 @@
+Exercise 3, task 2: sales continue over time. PLAN ONLY in this step, no code changes
+except saving this prompt.
+
+Step 0: save this prompt verbatim as prompts/08-sales-over-time-plan.txt.
+
+Requirement (from the exercise):
+- Every day the clock passes, each product sells on the same weekly pattern as its
+  sales history (base amount x weekday factor), before and after March 15.
+- Day convention: the clock's date is "today, not yet sold". Moving from day A to day B
+  sells days A..B-1. Deliveries due on a day arrive before that day's sales
+  (same as predict_stockout already counts).
+- Moving the clock from March 1 to March 8 with no orders adds one sales row per product
+  per day for March 1..7. Paper: 20, 22, 20, 20, 22, 24, 12 (Sunday..Saturday) = 140,
+  so 20 reams are left on March 8.
+- Moving on to March 10: paper sells its last 20 on March 8; on March 9 its 22 reams of
+  demand are recorded as unmet. Stock never goes below zero.
+- A delivery due on a day can be sold that same day.
+- estimate_demand on March 10 uses the 90 days before March 10, including the new sales.
+- Earlier tests/demos that assume the clock sells nothing must be updated, and the run
+  log must say which ones changed and why.
+
+Read and report (short, with file names and line numbers):
+1. How the seed migration (20261125141217_inventory_stage1_fixtures.sql) generates
+   sales_history: base amount per product, weekday factors, rounding. Show that the
+   rule reproduces 20,22,20,20,22,24,12 for paper for March 1..7, 2026.
+2. Which migration defines inventory_receive_due, and what it does today.
+3. How project_stockout / predict_stockout and demand_from_sales (tools.py) count days,
+   and whether they read the clock date as "not yet sold".
+4. Which products should sell: all products, or only the scenario's active_skus?
+   What does the data suggest?
+5. Every existing test, notebook cell and demo that assumes moving the clock sells nothing.
+
+Then propose a design (10-15 lines):
+- New migration(s) only, never edit old ones. Where the daily rule lives (SQL function).
+- Where unmet demand is recorded (new column on sales_history? separate table?), and how
+  estimate_demand treats it (sold only, as today).
+- How rows are marked as simulated (e.g. note or source column) so they can be told apart
+  from the seed history.
+- Idempotency: what happens if the same day range is processed twice.
+- The list of new tests matching every check above, and the old tests to update.
+
+Stop after the plan and wait for my approval.
