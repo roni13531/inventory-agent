@@ -146,6 +146,36 @@ class PostgresRpcIntegrationTests(unittest.TestCase):
              WHERE scenario='disruption' AND run_id IS NOT NULL
         """).fetchone()[0])
 
+    def test_paper_stockout_projection_matches_clock_sales_from_today(self) -> None:
+        from inventory_agent.service import InventoryService
+        from tests.helpers import FakeClient
+
+        def project_stockout():
+            context = self.conn.execute(
+                "SELECT public.inventory_get_context('disruption')"
+            ).fetchone()[0]
+            service = InventoryService(FakeClient({"disruption": context}))
+            return service.predict_stockout("disruption", "PAPER-A4")["stockout_date"]
+
+        march_1_projection = project_stockout()
+        self.assertEqual(march_1_projection, "2026-03-09")
+        self.conn.execute("SELECT inventory.advance_clock('disruption',7)")
+        stock, simulated_date = self.conn.execute("""
+            SELECT s.on_hand,d.simulated_date
+              FROM inventory.stock s CROSS JOIN inventory.demo_state d
+             WHERE s.sku='PAPER-A4' AND d.scenario='disruption'
+        """).fetchone()
+        self.assertEqual((stock,simulated_date.isoformat()),(20,"2026-03-08"))
+        march_8_projection = project_stockout()
+        self.assertEqual(march_8_projection, "2026-03-09")
+        self.conn.execute("SELECT inventory.advance_clock('disruption',2)")
+        actual_first_unmet = self.conn.execute("""
+            SELECT min(sale_date) FROM inventory.sales_history
+             WHERE sku='PAPER-A4' AND source='simulated' AND unmet_units>0
+        """).fetchone()[0].isoformat()
+        self.assertEqual(march_1_projection, actual_first_unmet)
+        self.assertEqual(march_8_projection, actual_first_unmet)
+
     def test_invalid_rpc_call_rolls_back_without_order_rows(self) -> None:
         from psycopg import Error
 

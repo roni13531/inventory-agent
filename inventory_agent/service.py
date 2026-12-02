@@ -495,7 +495,7 @@ class InventoryService:
             if order.get("status") != "sent":
                 continue
             due = self._date(order["due_date"])
-            due = max(as_of + timedelta(days=1), due)
+            due = max(as_of, due)
             for line in self._rows(order.get("lines")):
                 if line.get("sku") == sku:
                     receipts[due] = receipts.get(due, 0) + int(line["quantity"])
@@ -503,7 +503,7 @@ class InventoryService:
         gap_start: date | None = None
         gaps: list[dict[str, Any]] = []
         first_stockout: date | None = None
-        for offset in range(1, FORECAST_DAYS + 1):
+        for offset in range(FORECAST_DAYS):
             day = as_of + timedelta(days=offset)
             balance += Decimal(receipts.get(day, 0))
             if gap_start is not None and balance > ZERO:

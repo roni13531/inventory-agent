@@ -306,7 +306,7 @@ class InventoryServiceTests(unittest.TestCase):
         service = InventoryService(FakeClient({"anomaly": ctx}))
         forecast = service.predict_stockout("anomaly", "PENS-BLUE", ["PENS-BLUE:2026-02-14"])
         self.assertEqual(forecast["scheduled_receipts"], [{"date": "2026-03-03", "quantity": 20}])
-        self.assertEqual(forecast["stockout_date"], "2026-03-06")
+        self.assertEqual(forecast["stockout_date"], "2026-03-05")
 
     def test_disruption_plan_uses_master_lead_without_explicit_override(self) -> None:
         plan = self.service.plan_orders("disruption")
