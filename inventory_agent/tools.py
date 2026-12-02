@@ -17,6 +17,13 @@ class ScenarioInput(_StrictInput):
     scenario: Scenario = Field(description="One of the five seeded inventory exercise scenarios.")
 
 
+class PlanInput(ScenarioInput):
+    lead_time_overrides: dict[str, StrictInt] = Field(
+        default_factory=dict,
+        description="Explicit supplier-to-lead-days overrides supported by interpreted delay evidence.",
+    )
+
+
 class SKUInput(ScenarioInput):
     sku: str = Field(description="An active SKU in the selected scenario.")
 
@@ -85,7 +92,7 @@ class DecisionInput(ScenarioInput):
 # not discover a Literal alias through the notebook execution namespace itself.
 for _schema in (ScenarioInput, SKUInput, SupplierOptionsInput, HistoryInput, DemandInput, SupplierInput,
                 EOQInput, CostLine, BasketInput, CreateOrderInput, SendOrderInput,
-                MessageInput, DecisionInput):
+                MessageInput, DecisionInput, PlanInput):
     _schema.model_rebuild(_types_namespace={**globals(), "Scenario": Scenario})
 
 
@@ -110,13 +117,13 @@ def build_model_tools(service: InventoryService) -> list:
         ("calculate_eoq", service.calculate_eoq, EOQInput,
          "Calculate EOQ with Decimal arithmetic and compare rounded, discount, MOQ, supplier-minimum, and free-shipping candidates."),
         ("reorder_point", service.reorder_point, SKUInput,
-         "Calculate supplier-specific lead-time demand plus safety stock, using on_hand + on_order as inventory position."),
+         "Compare supplier-specific lead-time demand plus safety stock with inventory available by each supplier arrival date; future sent orders count only on their due dates."),
         ("predict_stockout", service.predict_stockout, DemandInput,
          "Project demand over 366 days, applying sent-order receipts at the start of due dates and reporting delivery gaps."),
         ("order_total_cost", service.order_total_cost, BasketInput,
          "Calculate delivered basket cost with one fee and one shipping charge per supplier order; prices come from database context."),
-        ("plan_orders", service.plan_orders, ScenarioInput,
-         "Create an urgency-first, budget-feasible supplier-grouped plan. It is an explainable heuristic, not a global optimum."),
+        ("plan_orders", service.plan_orders, PlanInput,
+         "Create an urgency-first, budget-feasible supplier-grouped plan. Count sent orders from their due dates, report deadline coverage warnings and uncovered gaps, and pass only explicit evidence-backed lead-time overrides."),
         ("create_purchase_order", service.create_purchase_order, CreateOrderInput,
          "Create a validated draft through the database RPC. Quantities must be whole units; prices, budget, and caps are database controlled."),
         ("send_purchase_order", service.send_purchase_order, SendOrderInput,

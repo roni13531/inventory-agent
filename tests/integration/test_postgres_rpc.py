@@ -176,6 +176,78 @@ class PostgresRpcIntegrationTests(unittest.TestCase):
         self.assertEqual(march_1_projection, actual_first_unmet)
         self.assertEqual(march_8_projection, actual_first_unmet)
 
+    def _task4_service(self):
+        from inventory_agent.service import InventoryService
+        from tests.helpers import FakeClient
+        context = self.conn.execute(
+            "SELECT public.inventory_get_context('disruption')"
+        ).fetchone()[0]
+        return InventoryService(FakeClient({"disruption": context}))
+
+    def _task4_sent_paper_order(self, quantity: int, due_date: str, key: str) -> str:
+        po_id = self.conn.execute(
+            "SELECT public.inventory_create_draft('disruption','west',%s,%s::jsonb)",
+            (key, f'[{{"sku":"PAPER-A4","quantity":{quantity}}}]'),
+        ).fetchone()[0]
+        self.conn.execute("UPDATE inventory.purchase_orders SET due_date=%s::date WHERE po_id=%s",
+                          (due_date, po_id))
+        self.conn.execute("SELECT public.inventory_send_order(%s)", (po_id,))
+        return str(po_id)
+
+    def test_task4_check1_sent_order_counts_only_after_arrival(self) -> None:
+        self.conn.execute("UPDATE inventory.stock SET on_hand=80 WHERE sku='PAPER-A4'")
+        self._task4_sent_paper_order(200, "2026-03-12", "task4-check1")
+        service = self._task4_service()
+        result = service.reorder_point("disruption", "PAPER-A4")
+        west = next(row for row in result["supplier_reorder_points"] if row["supplier_id"] == "west")
+        self.assertEqual(result["inventory_position"], 80)
+        self.assertEqual(west["projected_inventory_position"], "80.00")
+        self.assertEqual(west["reorder_point"], "100.00")
+        self.assertTrue(west["below_reorder_point"])
+        self.assertEqual(service.predict_stockout("disruption", "PAPER-A4")["stockout_date"],
+                         "2026-03-05")
+
+    def test_task4_check2_deadline_coverage_warning_with_and_without_sent_order(self) -> None:
+        self._task4_sent_paper_order(200, "2026-03-12", "task4-check2")
+        self.conn.execute("UPDATE inventory.demo_state SET budget=1420 WHERE scenario='disruption'")
+        with_order = self._task4_service().plan_orders("disruption")
+        warning = next(row for row in with_order["coverage_warnings"] if row["sku"] == "PAPER-A4")
+        self.assertEqual((warning["required_quantity"],warning["planned_quantity"],warning["uncovered_units"]),
+                         (100,60,40))
+        self.assertIn("40 units remain uncovered", warning["message"])
+
+        self.conn.execute("SELECT inventory.reset_demo()")
+        self.conn.execute("UPDATE inventory.demo_state SET budget=300 WHERE scenario='disruption'")
+        without_order = self._task4_service().plan_orders("disruption")
+        warning = next(row for row in without_order["coverage_warnings"] if row["sku"] == "PAPER-A4")
+        self.assertEqual((warning["required_quantity"],warning["planned_quantity"],warning["uncovered_units"]),
+                         (160,60,100))
+
+    def test_task4_check3_receipt_after_deadline_does_not_count(self) -> None:
+        self._task4_sent_paper_order(200, "2026-03-16", "task4-check3")
+        self.conn.execute("UPDATE inventory.demo_state SET budget=1420 WHERE scenario='disruption'")
+        plan = self._task4_service().plan_orders("disruption")
+        warning = next(row for row in plan["coverage_warnings"] if row["sku"] == "PAPER-A4")
+        self.assertEqual((warning["required_quantity"],warning["planned_quantity"],warning["uncovered_units"]),
+                         (160,60,100))
+
+    def test_task4_check4_preserves_no_order_160_west_plan(self) -> None:
+        plan = self._task4_service().plan_orders("disruption", {"north":21})
+        group = next(row for row in plan["groups"] if row["supplier_id"] == "west")
+        paper = next(row for row in group["lines"] if row["sku"] == "PAPER-A4")
+        self.assertEqual((paper["quantity"],group["delivered_total"]),(160,"896.00"))
+
+    def test_task4_orders_due_before_on_after_supplier_lead_date(self) -> None:
+        results = []
+        for i,due in enumerate(("2026-03-02","2026-03-03","2026-03-04")):
+            self.conn.execute("SELECT inventory.reset_demo()")
+            self.conn.execute("UPDATE inventory.stock SET on_hand=80 WHERE sku='PAPER-A4'")
+            self._task4_sent_paper_order(50,due,f"task4-lead-{i}")
+            result = self._task4_service().reorder_point("disruption","PAPER-A4")
+            north = next(row for row in result["supplier_reorder_points"] if row["supplier_id"]=="north")
+            results.append(north["projected_inventory_position"])
+        self.assertEqual(results,["130.00","130.00","80.00"])
+
     def test_invalid_rpc_call_rolls_back_without_order_rows(self) -> None:
         from psycopg import Error
 

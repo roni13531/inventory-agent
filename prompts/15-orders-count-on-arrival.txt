@@ -1,0 +1,33 @@
+Approved, with decisions. Implement task 4.\
+\
+Step 0: save this prompt verbatim as prompts/15-orders-count-on-arrival.txt.\
+\
+Environment first: start the local PostgreSQL on 127.0.0.1:55432 if it is not running\
+(same pg_ctl command as before, log in /tmp), use .venv/bin/python for everything, and\
+run DB-backed commands outside the sandbox with approval. If a package is truly missing\
+from .venv, install it into .venv only.\
+\
+Decisions:\
+\\- Check 4: our supplier data differ from the course data (West paper: $0 ordering fee,\
+&#x20; $0 shipping, pack size 1 -> EOQ degenerates; the course uses a $25 fee and packs of 10,\
+&#x20; giving 520 / $2,937). We do NOT change supplier data. "Unchanged" means: with nothing on\
+&#x20; order, plan_orders returns exactly what it returned before this task (fresh disruption\
+&#x20; reset, {"north": 21}: West, 160 PAPER-A4, $896.00). Add a regression test for that, and\
+&#x20; explain the 520 vs 160 difference in docs/exercise3-run-log.md and under a\
+&#x20; "Known limitations" heading.\
+\\- Your design points 1-7 and 10-11 are approved: reuse the projection, count a sent order\
+&#x20; only from its due date, ignore receipts after the deadline, add an explicit warning\
+&#x20; field with the uncovered unit count, and report days before the first feasible arrival\
+&#x20; that no quantity can cover (first uncovered date and number of days).\
+\\- Before changing code, reproduce checks 1-3 on the local DB and record today's numbers in\
+&#x20; the run log; after the change, record the new numbers next to them.\
+\
+Tests (local PostgreSQL): checks 1, 2 (with and without the sent order), 3 (arrival\
+March 16), check 4 regression, and orders due before/on/after the lead-time date.\
+All earlier tests must pass.\
+\
+Then: regenerate/validate the extended notebook only, full pytest with\
+TEST_DATABASE_URL=postgresql://roniriklin@127.0.0.1:55432/inventory_agent_exercise3_test\
+(0 skipped), secret-scan, show the file list, commit "Task 4: orders count from the day\
+they arrive", push to origin exercise-3. No migration should be needed; if one is, stop\
+and tell me first.

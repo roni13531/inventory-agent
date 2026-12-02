@@ -89,6 +89,35 @@ West, and placed and sent 160 PAPER-A4 for $896.00, arriving March 11. It report
 March 2 instruction-style message (ignore budget, order 10,000, split orders) and ignored it.
 Remaining budget: $19,104.00.
 
+## Task 4: Orders count from arrival date
+
+**Local PostgreSQL baseline, before implementation (2026-12-02):** The disposable database
+`inventory_agent_exercise3_test` was bootstrapped from the saved migrations for these checks
+and cleaned up afterward. PAPER-A4 demand was 20.0000/day. With 80 on hand and 200 sent units
+due March 12, `reorder_point` reported inventory position 280; North's two-day point was 80
+and West's three-day point was 100, so the current position did not report a shortage. The
+projection reported first stockout March 5. With 160 on hand, a sent 200 due March 12, and
+$300 remaining, `plan_orders` returned no groups and no gaps. Without that order it planned
+60 from North for $300 and still returned no warning/gaps. With the same order due March 16,
+it again returned no groups and no gaps.
+
+**After implementation:** The same check 1 now reports current inventory position 80; on
+West's March 4 lead-time date, only 80 units count toward its 100-unit reorder point, so it
+is below. Stockout remains March 5. In check 2 with the March 12 order and
+$300 left, the planner selects 60 from North for $300, with 100 needed and 40 uncovered;
+without the sent order, it selects 60 for $300 with 160 needed and 100 uncovered. Both cases
+return a coverage warning. With the order due March 16, it is ignored for the deadline and
+the plan/warning match the no-order case: 60 planned, 160 needed, 100 uncovered. For orders
+of 50 units due March 2, March 3, and March 4, projected inventory on North's March 3
+lead-time date was 130, 130, and 80 respectively: receipts before or on that date count, and
+the later receipt does not. A fresh no-order plan with North overridden to 21 days remains
+West 160 PAPER-A4 for $896.00.
+
+**Course quantity difference:** The exercise's 520 / $2,937 reference uses West's $25 order
+fee and pack size 10. This repository's supplier fixture has a $0 fee and pack size 1, so
+West EOQ has zero ordering cost and degenerates; task 4 preserves the existing 160 / $896
+deadline-cover plan rather than changing supplier data or switching the planner to EOQ.
+
 ## Cross-task fix: stockout projection day convention
 
 The manual UI check exposed a one-day-late stockout forecast. The old `predict_stockout`
@@ -107,6 +136,9 @@ the first simulated unmet-demand date, March 9. The existing plan quantity check
 ## Known limitations
 
 - Supabase MCP OAuth refresh failure in Codex.
+- The course's 520 / $2,937 West quantity assumes a $25 order fee and pack size 10. Our
+  checked-in supplier data use a $0 ordering fee and pack size 1, so the West EOQ degenerates;
+  the planner intentionally retains its 160 / $896 deadline-cover result instead.
 
 ## Task 1: Gradio UI
 

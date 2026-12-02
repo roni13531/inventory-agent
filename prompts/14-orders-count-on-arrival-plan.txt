@@ -1,0 +1,39 @@
+Exercise 3, task 4: orders count from the day they arrive. PLAN ONLY, no code changes\
+except saving this prompt. Branch exercise-3; read docs/exercise3-run-log.md first\
+(tasks 1-3 are done; predict_stockout now uses "today, not yet sold").\
+\
+Step 0: save this prompt verbatim as prompts/14-orders-count-on-arrival-plan.txt.\
+\
+Requirement: reorder_point and plan_orders decide shortage by adding stock on hand to\
+every sent order, whatever its arrival date. Change both so an order counts only from the\
+day it arrives (like the projection already does).\
+\
+Done when (from the exercise):\
+1\. Paper with 80 on hand and a sent order of 200 arriving March 12. Paper runs out on\
+&#x20;  March 5, so reorder_point with a 3-day lead time reports paper BELOW its reorder point.\
+&#x20;  Today it reports an inventory position of 280 and says it is not.\
+2\. Paper with 160 on hand, a sent order of 200 arriving March 12, and $300 budget left:\
+&#x20;  plan_orders warns that its quantity covers less than the deadline needs. Today it gives\
+&#x20;  no warning; remove the sent order and it does.\
+3\. The same warning appears when the order arrives after March 15.\
+4\. With nothing on order, results are unchanged: in the disruption scenario with North's\
+&#x20;  reported delay, the plan still proposes 520 reams from West for $2,937.\
+5\. All earlier tests still pass.\
+\
+Read and report (file names + line numbers):\
+a. The lines in reorder_point and plan_orders that compute the stock/inventory position,\
+&#x20;  and the quantity that "covers the deadline" (the cover formula), with the formula.\
+b. Reproduce checks 1-3 on the local test DB as they behave TODAY (numbers).\
+c. IMPORTANT: today, after a fresh disruption reset, plan_orders with {"north": 21} returns\
+&#x20;  West 160 PAPER-A4 for $896.00, not 520 for $2,937. Explain exactly why: how the\
+&#x20;  quantity is chosen (deadline cover vs EOQ vs pack/MOQ rounding), what EOQ for West is\
+&#x20;  (calculate_eoq), and what would have to differ for the plan to propose 520.\
+&#x20;  Note: 520 x unit price + $25 fee = $2,937 in the course data.\
+\
+Then propose a design (8-12 lines): how both tools count an order only from its arrival\
+date (reuse the projection), how the warning is worded, how days before the first arrival\
+that no quantity can cover are reported (exercise question), and a proposal for check 4\
+(either explain why "unchanged" means our own current result, or what minimal change makes\
+the plan size orders the course way), plus the list of new tests.\
+\
+Stop after the plan and wait for my approval.
