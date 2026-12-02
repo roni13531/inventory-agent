@@ -164,3 +164,44 @@ def test_chat_streams_tool_names_without_arguments_and_returns_answer(monkeypatc
     assert all("must not render" not in item for item in progress)
     assert updates[-1][0][-1] == {"role": "assistant", "content": "Paper stock is available."}
     assert "Simulated date" in updates[-1][3]
+
+
+def test_send_button_and_textbox_submit_call_the_same_chat_handler():
+    class Trigger:
+        def __init__(self):
+            self.callback = None
+            self.inputs = None
+            self.outputs = None
+
+        def submit(self, callback, *, inputs, outputs):
+            self.callback, self.inputs, self.outputs = callback, inputs, outputs
+
+        def click(self, callback, *, inputs, outputs):
+            self.callback, self.inputs, self.outputs = callback, inputs, outputs
+
+    calls = []
+
+    def chat_handler(message, browser_state):
+        calls.append((message, browser_state))
+
+    textbox = Trigger()
+    send_button = Trigger()
+    inputs = ["message", "browser_state"]
+    outputs = ["chat", "message", "progress", "status", "send_button"]
+
+    ui.wire_chat_events(
+        textbox,
+        send_button,
+        chat_handler,
+        inputs=inputs,
+        outputs=outputs,
+    )
+    textbox.callback("keyboard submit", {"session_key": "session-a"})
+    send_button.callback("button submit", {"session_key": "session-a"})
+
+    assert textbox.callback is send_button.callback is chat_handler
+    assert calls == [
+        ("keyboard submit", {"session_key": "session-a"}),
+        ("button submit", {"session_key": "session-a"}),
+    ]
+    assert textbox.outputs == send_button.outputs == outputs

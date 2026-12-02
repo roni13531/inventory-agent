@@ -9,6 +9,7 @@ psycopg[binary]==3.3.9
 # Pinned for the frozen DDL in the inventory_checkpoints migration.
 langgraph-checkpoint-postgres==3.2.1
 
-# Local Gradio UI and its test runner.
+# Local Gradio UI, compatible packaging tools, and its test runner.
 gradio==6.32.0
+packaging==26.4
 pytest==9.2.0

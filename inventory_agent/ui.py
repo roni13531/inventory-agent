@@ -203,6 +203,19 @@ def _tool_names(model_tools: Sequence[Any]) -> None:
         raise ValueError("Human reset and clock controls cannot be model tools.")
 
 
+def wire_chat_events(
+    textbox: Any,
+    send_button: Any,
+    handler: Any,
+    *,
+    inputs: Sequence[Any],
+    outputs: Sequence[Any],
+) -> None:
+    """Bind both keyboard submit and the visible button to one chat callback."""
+    textbox.submit(handler, inputs=inputs, outputs=outputs)
+    send_button.click(handler, inputs=inputs, outputs=outputs)
+
+
 def _tool_calls(message: AIMessage) -> list[str]:
     return [str(call.get("name", "unknown")) for call in (message.tool_calls or [])]
 
@@ -297,9 +310,12 @@ def build_app(
             clock_button = gr.Button("Advance clock and receive due orders")
         active_label = gr.Markdown(f"**Active conversation:** {default_scenario}")
         chat = gr.Chatbot(label="Conversation", height=480)
-        message = gr.Textbox(
-            label="Request", placeholder="Ask the inventory agent…", lines=2,
-        )
+        with gr.Row():
+            message = gr.Textbox(
+                label="Request", placeholder="Ask the inventory agent…", lines=2,
+                scale=8,
+            )
+            send_button = gr.Button("Send", variant="primary", scale=1)
         progress = gr.Markdown("Ready", label="Agent progress")
         status = gr.Markdown("Loading scenario status…", label="Run status")
 
@@ -321,12 +337,21 @@ def build_app(
         )
 
         def submit(user_text: str, saved_state: Any):
-            yield from _stream_turn(graph, service, user_text, saved_state)
+            last_update = None
+            for update in _stream_turn(graph, service, user_text, saved_state):
+                last_update = update
+                yield (*update, gr.update(interactive=False))
+            if last_update is None:
+                yield [], "", "Ready", _status(service, default_scenario), gr.update(interactive=True)
+            else:
+                yield (*last_update, gr.update(interactive=True))
 
-        message.submit(
+        wire_chat_events(
+            message,
+            send_button,
             submit,
             inputs=[message, browser_state],
-            outputs=[chat, message, progress, status],
+            outputs=[chat, message, progress, status, send_button],
         )
 
         def reset_ui(selected_scenario: str, saved_state: Any):

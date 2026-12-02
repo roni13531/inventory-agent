@@ -153,7 +153,8 @@ extended_cells = [
 
 This optional interface uses the graph, tools, Supabase client, and retained checkpoint connection initialized above. Human controls reset a selected fixture and advance the active scenario clock; these controls are not exposed to the model. The public Colab link should be shared only with people you intend to access this exercise.
 """),
-    code("%pip -q install gradio==6.32.0\n"),
+    code("%pip -q install gradio==6.32.0 packaging==26.4\n"),
+    md("""If you see this ImportError, use Runtime -> Restart session and run the cells again from the top."""),
     ui_source,
     code("""gradio_app = build_app(GRAPH, service, MODEL_TOOLS)
 gradio_app.queue().launch(share=True, server_name="0.0.0.0")
