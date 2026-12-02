@@ -1,5 +1,4 @@
-# Exercise 3 Run Log
-
+# Exercise 6 Run Log
 ## Task 2: Sales continue over time
 
 The fixture was aligned with the course rule. Its original migration used repeating
@@ -218,7 +217,7 @@ arriving March 5. It also verifies ignored instruction text, idempotent replay, 
 received/blank-reason cancellation, and that a cancelled order is not received.
 
 The full PostgreSQL-backed suite passed **66 tests, 9 subtests, 0 skipped** against the
-requested local test database. Supabase migration: **pending**.
+requested local test database. Supabase migration: **applied** in the Supabase SQL Editor on 2026-12-02 and verified (`inventory_cancel_order` exists; latest migration `20261202140000`).
 
 **Task 5 live check:** Recorded the Colab live model run, its outcomes, and its limitations in
 [`scenarios.md`](../scenarios.md). It uses seed `2236` and combines clock movement, random
