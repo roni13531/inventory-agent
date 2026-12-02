@@ -71,8 +71,9 @@ print(f"Graph ready with checkpoint schema version {checkpoint_version}.")
     code("print(verify_postgres_reconnection_no_model())\n"),
     md("""## Reset a scenario\n\nEach scenario has its own reset cell below; run it immediately before that scenario. Reset restores only the demo fixtures, rotates the database run UUID, and assigns a new unique conversation thread ID. Use one active notebook per Supabase project at a time because resets are project-wide. After a Colab restart, restore the exact saved thread ID instead of resetting if you want to continue history.\n"""),
     code("""SCENARIO_TO_RESET = "disruption"  # disruption, anomaly, consolidation, budget, injection
-ACTIVE_RUN_ID, ACTIVE_THREAD_ID = reset_and_start_scenario(SCENARIO_TO_RESET)
-print("Scenario:", ACTIVE_SCENARIO, "run_id:", ACTIVE_RUN_ID, "thread_id:", ACTIVE_THREAD_ID)
+MESSAGE_SEED = None  # Optional integer; leave None for the saved/default seed.
+ACTIVE_RUN_ID, ACTIVE_THREAD_ID = reset_and_start_scenario(SCENARIO_TO_RESET, MESSAGE_SEED)
+print("Scenario:", ACTIVE_SCENARIO, "message seed:", MESSAGE_SEED, "run_id:", ACTIVE_RUN_ID, "thread_id:", ACTIVE_THREAD_ID)
 """),
     md("""### Restore a conversation after a runtime restart\n\nPaste the scenario and exact previously printed thread ID. This does not reset data; it restores the persisted LangGraph conversation.\n"""),
     code("""# Example: select_existing_thread("disruption", "disruption:<previous-uuid>")

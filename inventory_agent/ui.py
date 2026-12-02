@@ -129,7 +129,8 @@ def format_status(context: Mapping[str, Any]) -> str:
         for order in (context.get("open_orders") or [])
         if not run_id or str(order.get("run_id", "")) == run_id
     ]
-    spent = sum((Decimal(str(order.get("total", 0))) for order in orders), Decimal("0"))
+    spent = sum((Decimal(str(order.get("total", 0))) for order in orders
+                 if order.get("status") != "cancelled"), Decimal("0"))
     remaining = budget - spent
 
     suppliers: dict[str, str] = {}
@@ -163,12 +164,13 @@ def format_status(context: Mapping[str, Any]) -> str:
 
 
 def handle_reset(
-    scenario: str, browser_state: Any = None
+    scenario: str, browser_state: Any = None, message_seed: int | None = None
 ) -> tuple[dict[str, str], str, str]:
     """Reset a scenario and assign a new server-side conversation thread."""
     if scenario not in SCENARIOS:
         raise ValueError("unknown inventory exercise scenario")
-    run_id = reset_scenario(scenario)
+    run_id = (reset_scenario(scenario) if message_seed is None
+              else reset_scenario(scenario, message_seed))
     old_key = _session_key(browser_state)
     key = uuid.uuid4().hex
     conversation = _Conversation(scenario, new_scenario_thread(scenario))
@@ -304,6 +306,7 @@ def build_app(
                 choices=sorted(SCENARIOS), value=default_scenario,
                 label="Scenario to reset",
             )
+            message_seed = gr.Number(label="Message seed (optional)", value=None, precision=0)
             reset_button = gr.Button("Reset scenario", variant="secondary")
         with gr.Row():
             days = gr.Number(label="Move clock forward (days)", value=1, precision=0, minimum=0)
@@ -354,9 +357,12 @@ def build_app(
             outputs=[chat, message, progress, status, send_button],
         )
 
-        def reset_ui(selected_scenario: str, saved_state: Any):
+        def reset_ui(selected_scenario: str, seed: float | None, saved_state: Any):
             try:
-                new_state, _run_id, _thread_id = handle_reset(selected_scenario, saved_state)
+                seed_value = None if seed is None else int(seed)
+                if seed is not None and not float(seed).is_integer():
+                    raise ValueError("message seed must be a whole number")
+                new_state, _run_id, _thread_id = handle_reset(selected_scenario, saved_state, seed_value)
                 status_text = _status(service, selected_scenario)
             except Exception:
                 key, conversation = _conversation(saved_state, default_scenario)
@@ -378,7 +384,7 @@ def build_app(
 
         reset_button.click(
             reset_ui,
-            inputs=[scenario, browser_state],
+            inputs=[scenario, message_seed, browser_state],
             outputs=[chat, status, browser_state, active_label, scenario, progress],
         )
 

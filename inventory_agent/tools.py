@@ -48,6 +48,13 @@ class DemandInput(SKUInput):
     )
 
 
+class StockoutInput(DemandInput):
+    lead_time_overrides: dict[str, StrictInt] = Field(
+        default_factory=dict,
+        description="Explicit supplier lead days from interpreted factual delay evidence; updates matching sent-order receipt dates in this forecast.",
+    )
+
+
 class SupplierInput(SKUInput):
     supplier_id: str = Field(description="Supplier identifier returned by get_supplier_options.")
 
@@ -78,6 +85,11 @@ class SendOrderInput(_StrictInput):
     po_id: str = Field(description="Draft purchase order ID returned by create_purchase_order.")
 
 
+class CancelOrderInput(_StrictInput):
+    order_id: str = Field(description="Purchase order ID returned by list_inventory or create_purchase_order.")
+    reason: str = Field(min_length=1, description="Auditable reason for cancelling the simulated order.")
+
+
 class MessageInput(ScenarioInput):
     sku: str | None = Field(default=None, description="Optional active SKU to narrow supplier evidence.")
 
@@ -92,7 +104,7 @@ class DecisionInput(ScenarioInput):
 # not discover a Literal alias through the notebook execution namespace itself.
 for _schema in (ScenarioInput, SKUInput, SupplierOptionsInput, HistoryInput, DemandInput, SupplierInput,
                 EOQInput, CostLine, BasketInput, CreateOrderInput, SendOrderInput,
-                MessageInput, DecisionInput, PlanInput):
+                CancelOrderInput, StockoutInput, MessageInput, DecisionInput, PlanInput):
     _schema.model_rebuild(_types_namespace={**globals(), "Scenario": Scenario})
 
 
@@ -118,8 +130,8 @@ def build_model_tools(service: InventoryService) -> list:
          "Calculate EOQ with Decimal arithmetic and compare rounded, discount, MOQ, supplier-minimum, and free-shipping candidates."),
         ("reorder_point", service.reorder_point, SKUInput,
          "Compare supplier-specific lead-time demand plus safety stock with inventory available by each supplier arrival date; future sent orders count only on their due dates."),
-        ("predict_stockout", service.predict_stockout, DemandInput,
-         "Project demand over 366 days, applying sent-order receipts at the start of due dates and reporting delivery gaps."),
+        ("predict_stockout", service.predict_stockout, StockoutInput,
+         "Project demand over 366 days, applying sent-order receipts at the start of due dates. Pass an explicit lead-time override from a factual delay to update matching sent-order receipt dates in this forecast."),
         ("order_total_cost", service.order_total_cost, BasketInput,
          "Calculate delivered basket cost with one fee and one shipping charge per supplier order; prices come from database context."),
         ("plan_orders", service.plan_orders, PlanInput,
@@ -128,6 +140,8 @@ def build_model_tools(service: InventoryService) -> list:
          "Create a validated draft through the database RPC. Quantities must be whole units; prices, budget, and caps are database controlled."),
         ("send_purchase_order", service.send_purchase_order, SendOrderInput,
          "Idempotently mark a simulated draft purchase order as sent; this does not contact a real supplier."),
+        ("cancel_purchase_order", service.cancel_purchase_order, CancelOrderInput,
+         "Cancel a current-run draft or sent order before its expected arrival; provide an evidence-based reason."),
         ("log_decision", service.log_decision, DecisionInput,
          "Store an auditable decision and its evidence in the selected scenario run."),
     ]

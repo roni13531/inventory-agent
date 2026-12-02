@@ -130,6 +130,7 @@ class InventoryService:
     @staticmethod
     def _order_lines(context: Mapping[str, Any]) -> list[dict[str, Any]]:
         return [line for order in InventoryService._rows(context.get("open_orders"))
+                if order.get("status") != "cancelled"
                 for line in InventoryService._rows(order.get("lines"))]
 
     @staticmethod
@@ -140,7 +141,8 @@ class InventoryService:
 
     @staticmethod
     def _reserved_budget(context: Mapping[str, Any]) -> Decimal:
-        return sum((decimal(row.get("total", 0)) for row in InventoryService._rows(context.get("open_orders"))), ZERO)
+        return sum((decimal(row.get("total", 0)) for row in InventoryService._rows(context.get("open_orders"))
+                    if row.get("status") != "cancelled"), ZERO)
 
     @staticmethod
     def _supplier_message_rows(context: Mapping[str, Any], sku: str | None = None) -> list[dict[str, Any]]:
@@ -493,7 +495,8 @@ class InventoryService:
         }
 
     def _project_inventory(self, context: Mapping[str, Any], sku: str, daily: Decimal,
-                           through: date) -> dict[str, Any]:
+                           through: date,
+                           lead_time_overrides: Mapping[str, int] | None = None) -> dict[str, Any]:
         """Project closing stock by date, receiving sent orders before that day's demand."""
         as_of = self._date(context["state"]["simulated_date"])
         receipts: dict[date, int] = {}
@@ -501,6 +504,11 @@ class InventoryService:
             if order.get("status") != "sent":
                 continue
             due = max(as_of, self._date(order["due_date"]))
+            override = (lead_time_overrides or {}).get(str(order.get("supplier_id", "")))
+            if override is not None:
+                if type(override) is not int or override <= 0:
+                    raise ValueError("lead-time overrides must be positive integer days")
+                due = as_of + timedelta(days=override)
             for line in self._rows(order.get("lines")):
                 if line.get("sku") == sku:
                     receipts[due] = receipts.get(due, 0) + int(line["quantity"])
@@ -515,7 +523,8 @@ class InventoryService:
         return {"balances": balances, "receipts": receipts}
 
     def predict_stockout(self, scenario: str, sku: str,
-                         exclude_sales_ids: Sequence[str] = ()) -> dict[str, Any]:
+                         exclude_sales_ids: Sequence[str] = (),
+                         lead_time_overrides: Mapping[str, int] | None = None) -> dict[str, Any]:
         context = self._context(scenario)
         stock = self._stock_map(context).get(sku)
         if stock is None or sku not in self._product_map(context):
@@ -526,7 +535,10 @@ class InventoryService:
             return {"sku": sku, "scenario": scenario, "daily_demand": "0.0000",
                     "stockout_date": None, "stockout_days": None, "gaps": [],
                     "horizon_days": FORECAST_DAYS}
-        projection = self._project_inventory(context, sku, daily, as_of + timedelta(days=FORECAST_DAYS - 1))
+        projection = self._project_inventory(
+            context, sku, daily, as_of + timedelta(days=FORECAST_DAYS - 1),
+            lead_time_overrides,
+        )
         receipts = projection["receipts"]
         gap_start: date | None = None
         gaps: list[dict[str, Any]] = []
@@ -577,7 +589,9 @@ class InventoryService:
             daily = decimal(estimate["daily_demand"])
             if daily == ZERO:
                 continue
-            projection = self._project_inventory(context, sku, daily, deadline - timedelta(days=1))
+            projection = self._project_inventory(
+                context, sku, daily, deadline - timedelta(days=1), lead_time_overrides
+            )
             safety = Decimal(int(current["safety_stock"]))
             raw_need = max((safety - balance for balance in projection["balances"].values()), default=ZERO)
             raw_need = max(ZERO, raw_need)
@@ -817,6 +831,17 @@ class InventoryService:
             raise ValueError("po_id is required")
         result = self._rpc("inventory_send_order", {"p_po_id": po_id}, read_only=False)
         return {"po_id": po_id, "status": getattr(result, "data", result)}
+
+    def cancel_purchase_order(self, order_id: str, reason: str) -> dict[str, Any]:
+        if not order_id:
+            raise ValueError("order_id is required")
+        if not reason or not reason.strip():
+            raise ValueError("cancellation reason is required")
+        result = self._rpc("inventory_cancel_order", {
+            "p_order_id": order_id,
+            "p_reason": reason,
+        }, read_only=False)
+        return getattr(result, "data", result)
 
     def log_decision(self, scenario: str, decision: str,
                      evidence: Sequence[Mapping[str, Any]], po_id: str | None = None) -> dict[str, Any]:

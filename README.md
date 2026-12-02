@@ -32,12 +32,12 @@ from inventory_agent.client import create_supabase_client
 from inventory_agent.tools import build_model_tools
 
 service = InventoryService(create_supabase_client())
-model_tools = build_model_tools(service)  # exactly 13 StructuredTools; no LLM is constructed
+model_tools = build_model_tools(service)  # exactly 14 StructuredTools; no LLM is constructed
 ```
 
 The notebook-only `reset_scenario`, `advance_clock`, and `receive_due` utilities require an explicitly configured `SUPABASE_DB_URI`, because stage 1 deliberately denies those control functions to the service role. `reset_scenario` validates the selected scenario, then invokes the stage 1 reset, which restores this exercise's fixtures across all scenarios and rotates the shared run UUID. Advance the clock explicitly before calling `receive_due`.
 
-Supplier message generation uses `inventory.demo_state.message_seed`, default `20261211`. Reset preserves the seed for repeatable runs. To compare a different seed, set it in the Supabase SQL Editor after reset and before advancing the clock, for example: `UPDATE inventory.demo_state SET message_seed=42 WHERE scenario='disruption';` The hash draw uses the seed, scenario, simulated day, and eligible supplier, so advancing one day at a time yields the same messages as one multi-day advance.
+Supplier message generation uses `inventory.demo_state.message_seed`, default `20261211`. Set `MESSAGE_SEED` in the extended notebook's reset cell to an integer before reset, or enter an optional integer in the Gradio field next to **Reset scenario**. Leave it blank to keep the saved/default seed. The reset applies the chosen seed to the selected scenario. The hash draw uses the seed, scenario, simulated day, and eligible supplier, so advancing one day at a time yields the same messages as one multi-day advance.
 
 ## Deterministic calculations
 

@@ -29,13 +29,18 @@ def _connect() -> Any:
     return psycopg.connect(_db_uri())
 
 
-def reset_scenario(scenario: str) -> str:
+def reset_scenario(scenario: str, message_seed: int | None = None) -> str:
     """Explicitly reset this exercise's fixtures; stage 1 resets all scenarios and rotates run_id."""
     if scenario not in SCENARIOS:
         raise ValueError("unknown inventory exercise scenario")
+    if message_seed is not None and type(message_seed) is not int:
+        raise ValueError("message_seed must be an integer")
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT inventory.reset_demo()")
         row = cur.fetchone()
+        if message_seed is not None:
+            cur.execute("UPDATE inventory.demo_state SET message_seed=%s WHERE scenario=%s",
+                        (message_seed, scenario))
         return str(row[0])
 
 

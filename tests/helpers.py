@@ -136,6 +136,9 @@ class FakeRpc:
             return SimpleNamespace(data="00000000-0000-0000-0000-000000000002")
         if self.name == "inventory_send_order":
             return SimpleNamespace(data="sent")
+        if self.name == "inventory_cancel_order":
+            return SimpleNamespace(data={"po_id": self.params["p_order_id"],
+                                         "status": "cancelled", "idempotent_replay": False})
         if self.name == "inventory_record_decision":
             return SimpleNamespace(data=1)
         raise AssertionError(f"Unexpected RPC: {self.name}")

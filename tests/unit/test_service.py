@@ -26,6 +26,16 @@ class InventoryServiceTests(unittest.TestCase):
         self.assertEqual(money(Decimal("1.005")), "1.01")
         self.assertEqual(money(Decimal("620")), "620.00")
 
+    def test_cancel_purchase_order_calls_write_rpc_with_reason(self) -> None:
+        result = self.service.cancel_purchase_order("order-1", "Supplier message 7 reports delay.")
+        self.assertEqual(result["status"], "cancelled")
+        self.assertEqual(self.client.calls[-1], (
+            "inventory_cancel_order",
+            {"p_order_id": "order-1", "p_reason": "Supplier message 7 reports delay."},
+        ))
+        with self.assertRaisesRegex(ValueError, "reason is required"):
+            self.service.cancel_purchase_order("order-1", " ")
+
     def test_eoq_decimal_rounding_and_pack_constraints(self) -> None:
         raw = economic_order_quantity(1, 1, 1)
         self.assertEqual(raw.quantize(Decimal("0.01")), Decimal("1.41"))

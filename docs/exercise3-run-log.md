@@ -188,3 +188,34 @@ After interruption, the traceback ended in `ssl.py` `read`, waiting on the share
 The workaround that worked immediately was to close existing Gradio apps, rebuild the app,
 and launch with `share=False`; the UI then appeared inside the Colab output. The generated
 extended notebook now includes this fallback directly after the public launch cell.
+
+## Task 5: Cancel an order after a supplier delay
+
+Added `20261202140000_cancel_purchase_orders.sql` with the `cancelled` lifecycle state,
+reason/date fields, and the security-invoker `public.inventory_cancel_order` RPC. It locks
+the scenario row, checks the active run and arrival date, rejects received/late orders and
+blank reasons, and reports idempotent replays. Cancelled orders no longer count against
+committed budget, cumulative SKU caps, receipt processing, `on_order`, forecasts, or plans.
+The run-status table keeps the cancelled row visible and restores its total to available
+budget. The cancellation reason remains attached to the order.
+
+The model now has `cancel_purchase_order(order_id, reason)`. Its system message requires
+message-backed lead overrides to be passed to both supplier options and stockout projection
+for an already-sent order, then permits cancellation and replacement only when the updated
+forecast supports it. Coverage warnings must report uncovered units, the first uncovered
+date, and uncovered days. Supplier message text still cannot authorize an order or
+cancellation. Human reset/clock controls remain outside the model tool list.
+
+For deterministic replay, reset now accepts an optional message seed in the extended
+notebook (`MESSAGE_SEED`) and in the Gradio reset row. The README documents both controls.
+Seed `2236` in the `budget` scenario produces a March 2 West PAPER-A4 delay (10 days) and a
+North PAPER-A4 instruction-style message before a West order due March 4. The new migration
+selects PAPER-A4 messages first when a supplier sells it, so the seed remains relevant to the
+paper order. The local DB/tool-flow record and exact UI reproduction steps are in
+[`scenarios.md`](../scenarios.md). The run moves the clock two days, forecasts stockout on
+March 8 with West's updated lead, cancels West before arrival, and replaces it with North
+arriving March 5. It also verifies ignored instruction text, idempotent replay, rejection of
+received/blank-reason cancellation, and that a cancelled order is not received.
+
+The full PostgreSQL-backed suite passed **66 tests, 9 subtests, 0 skipped** against the
+requested local test database. Supabase migration: **pending**.

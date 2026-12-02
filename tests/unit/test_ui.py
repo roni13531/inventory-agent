@@ -33,6 +33,13 @@ def test_status_panel_formats_current_run_date_budget_and_orders():
             {
                 "run_id": "current-run",
                 "supplier_id": "west",
+                "status": "cancelled",
+                "total": "800.00",
+                "due_date": "2026-03-09",
+            },
+            {
+                "run_id": "current-run",
+                "supplier_id": "west",
                 "status": "sent",
                 "total": "125.50",
                 "due_date": "2026-03-08",
@@ -45,6 +52,7 @@ def test_status_panel_formats_current_run_date_budget_and_orders():
     assert "2026-03-04" in panel
     assert "$19,874.50 of $20,000.00" in panel
     assert "West Office | sent | $125.50 | 2026-03-08" in panel
+    assert "West Office | cancelled | $800.00 | 2026-03-09" in panel
     assert "2026-03-02" not in panel
 
 
