@@ -169,6 +169,12 @@ if _loaded_packaging_version != _installed_packaging_version:
     code("""gradio_app = build_app(GRAPH, service, MODEL_TOOLS)
 gradio_app.queue().launch(share=True, server_name="0.0.0.0")
 """),
+    md("""If the public link does not load within a minute, stop the cell above and run this one; the UI appears inside Colab."""),
+    code("""import gradio as gr
+gr.close_all()
+gradio_app = build_app(GRAPH, service, MODEL_TOOLS)
+gradio_app.queue().launch(share=False)
+"""),
 ]
 extended["cells"][close_index:close_index] = extended_cells
 for index, cell in enumerate(extended["cells"]):

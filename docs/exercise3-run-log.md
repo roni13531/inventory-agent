@@ -50,6 +50,11 @@ Verification in the SQL Editor (read-only):
 - PENS-BLUE on 2026-02-14 unchanged: 920 units, note about the one-off 900-box event.
 - No sales rows on or after the simulated date (0 rows).
 
+**Manual Colab check (inline UI):** Reset disruption and advanced seven days to 2026-03-08;
+the agent reported 20 reams of A4 in stock. After advancing two more days to 2026-03-10,
+the agent reported March 8 sold 20 / unmet 0 and March 9 sold 0 / unmet 22, with current
+stock 0. The budget remained unchanged at $20,000.
+
 ## Known limitations
 
 - Supabase MCP OAuth refresh failure in Codex.
@@ -94,3 +99,11 @@ with **44 passed, 0 skipped** (9 subtests).
 
 The five manual checks above describe the pre-fix Colab run. The updated notebook requires a
 fresh Colab run to verify the two fixes in that environment.
+
+**Observed public-link failure and inline fallback:** In a fresh Colab runtime, the extended
+notebook's `gradio_app.queue().launch(share=True, server_name="0.0.0.0")` cell printed a
+`gradio.live` URL but continued running for several minutes, and the link did not load.
+After interruption, the traceback ended in `ssl.py` `read`, waiting on the share tunnel.
+The workaround that worked immediately was to close existing Gradio apps, rebuild the app,
+and launch with `share=False`; the UI then appeared inside the Colab output. The generated
+extended notebook now includes this fallback directly after the public launch cell.

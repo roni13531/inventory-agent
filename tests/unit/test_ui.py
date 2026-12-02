@@ -235,3 +235,24 @@ def test_extended_notebook_checks_packaging_and_restarts_before_gradio_import():
         if cell["cell_type"] == "code" and "import gradio" in "".join(cell["source"])
     ]
     assert gradio_import_indexes and install_index < min(gradio_import_indexes)
+
+
+def test_extended_notebook_has_inline_ui_fallback_after_public_launch():
+    notebook_path = Path(__file__).parents[2] / "notebooks" / "inventory_agent_extended.ipynb"
+    notebook = json.loads(notebook_path.read_text())
+    cells = notebook["cells"]
+    launch_index = next(
+        index for index, cell in enumerate(cells)
+        if cell["cell_type"] == "code"
+        and 'gradio_app.queue().launch(share=True, server_name="0.0.0.0")'
+        in "".join(cell["source"])
+    )
+    note = cells[launch_index + 1]
+    fallback = cells[launch_index + 2]
+    assert note["cell_type"] == "markdown"
+    assert "If the public link does not load within a minute" in "".join(note["source"])
+    assert fallback["cell_type"] == "code"
+    fallback_source = "".join(fallback["source"])
+    assert "gr.close_all()" in fallback_source
+    assert "gradio_app = build_app(GRAPH, service, MODEL_TOOLS)" in fallback_source
+    assert "gradio_app.queue().launch(share=False)" in fallback_source

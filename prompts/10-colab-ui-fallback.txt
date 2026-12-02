@@ -1,0 +1,29 @@
+Observed failure in Colab (extended notebook, fresh runtime): the Gradio launch cell
+gradio_app.queue().launch(share=True, server_name="0.0.0.0") printed a gradio.live URL,
+but the cell kept running for several minutes and the public link did not load. After
+interrupting, the traceback ended in ssl.py read (waiting on the share tunnel).
+Workaround that worked immediately:
+    import gradio as gr
+    gr.close_all()
+    gradio_app = build_app(GRAPH, service, MODEL_TOOLS)
+    gradio_app.queue().launch(share=False)
+which shows the UI inside the Colab output.
+
+Step 0: save this prompt verbatim as prompts/10-colab-ui-fallback.txt.
+
+1. In the extended notebook, right after the Gradio launch cell, add a markdown note and
+   a fallback code cell with exactly that workaround ("If the public link does not load
+   within a minute, stop the cell above and run this one; the UI appears inside Colab").
+   Keep the stage3/stage4 notebooks unchanged.
+2. Add a unit test that the generated extended notebook contains the fallback cell after
+   the launch cell and that it uses share=False.
+3. docs/exercise3-run-log.md:
+   - Task 1 section: add this observed failure and the fallback.
+   - Task 2 section: manual UI check in Colab (inline UI): reset disruption, advance 7 days
+     -> 2026-03-08, agent reports 20 reams of A4 in stock; advance 2 more days ->
+     2026-03-10, agent reports March 8 sold 20 / unmet 0, March 9 sold 0 / unmet 22,
+     current stock 0. Budget unchanged ($20,000).
+4. Regenerate and validate the notebooks, run the full pytest with
+   TEST_DATABASE_URL=postgresql://roniriklin@127.0.0.1:55432/inventory_agent_exercise3_test
+   (0 skipped), secret-scan, show the file list, commit
+   "Task 1-2: Colab inline UI fallback and run log", and push to origin exercise-3.
