@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
+from pathlib import Path
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
@@ -205,3 +207,31 @@ def test_send_button_and_textbox_submit_call_the_same_chat_handler():
         ("button submit", {"session_key": "session-a"}),
     ]
     assert textbox.outputs == send_button.outputs == outputs
+
+
+def test_extended_notebook_checks_packaging_and_restarts_before_gradio_import():
+    notebook_path = Path(__file__).parents[2] / "notebooks" / "inventory_agent_extended.ipynb"
+    notebook = json.loads(notebook_path.read_text())
+    cells = notebook["cells"]
+    install_index = next(
+        index for index, cell in enumerate(cells)
+        if cell["cell_type"] == "code"
+        and "_loaded_packaging_version = packaging.__version__" in "".join(cell["source"])
+    )
+    install_source = "".join(cells[install_index]["source"])
+    assert install_source.index("packaging.__version__") < install_source.index("%pip")
+    assert "%pip -q install gradio==6.32.0" in install_source
+    assert "importlib.metadata.version(\"packaging\")" in install_source
+    assert "if _loaded_packaging_version != _installed_packaging_version:" in install_source
+    assert "Packages were upgraded; the session will restart." in install_source
+    assert "os.kill(os.getpid(), 9)" in install_source
+    assert "the install cell will not restart a second time" in install_source
+
+    note = cells[install_index + 1]
+    assert note["cell_type"] == "markdown"
+    assert "Runtime -> Restart session" in "".join(note["source"])
+    gradio_import_indexes = [
+        index for index, cell in enumerate(cells)
+        if cell["cell_type"] == "code" and "import gradio" in "".join(cell["source"])
+    ]
+    assert gradio_import_indexes and install_index < min(gradio_import_indexes)

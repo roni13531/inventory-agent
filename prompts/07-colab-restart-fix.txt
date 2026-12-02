@@ -1,0 +1,28 @@
+Observed failure (fresh Colab runtime, after commit 1ad73e0): the packaging==26.4 pin
+did NOT fix it. The cell that imports gradio still fails with
+ImportError: cannot import name '\_adapt_possessive' from 'packaging.version'.
+Runtime -> Restart session and re-running from the top still works, and the Send
+button then works (manual check: "How many reams of A4 paper..." -> 160 reams).
+
+Cause, as I understand it: Colab imports `packaging` at startup, so any pip install
+that changes its version (including a pin) leaves an old module in memory.
+
+Fix:
+- Step 0: save this prompt verbatim as prompts/07-colab-restart-fix.txt.
+- In the extended notebook's install cell: record the loaded packaging version before
+  pip, run pip, then compare with the installed version
+  (importlib.metadata.version("packaging")). If it changed, print a clear message
+  ("Packages were upgraded; the session will restart. Run the cells again from the
+  top; the install cell will not restart a second time.") and restart the kernel
+  (os.kill(os.getpid(), 9)). If nothing changed, do nothing.
+- Reconsider the packaging==26.4 pin: remove it if it only forces an upgrade in Colab
+  and the local .venv does not need it. Explain your choice in one line.
+- Keep the markdown note after the install cell, updated to match.
+- Keep the stage4 notebook unchanged.
+- Test: a unit test that the generated extended notebook's install cell contains the
+  version check and the restart, and that it appears before any gradio import.
+- Add the observed failure and the fix to docs/exercise3-run-log.md (Task 1 section).
+- Regenerate and validate the notebooks, run the full pytest with
+  TEST_DATABASE_URL=postgresql://roniriklin@127.0.0.1:55432/inventory_agent_exercise3_test
+  (0 skipped), secret-scan, show the file list, commit "Task 1: auto-restart Colab
+  after package upgrade", and push to origin exercise-3.
