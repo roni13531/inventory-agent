@@ -83,6 +83,69 @@ class PostgresRpcIntegrationTests(unittest.TestCase):
         paper = next(item for item in west["items"] if item["sku"] == "PAPER-A4")
         self.assertEqual(paper["price_breaks"], [])
 
+    def test_random_supplier_messages_are_deterministic_private_and_run_scoped(self) -> None:
+        def message_rows():
+            return self.conn.execute("""
+                SELECT received_at,supplier_id,message_kind,message,sku
+                  FROM inventory.supplier_messages
+                 WHERE scenario='disruption' AND run_id IS NOT NULL
+                 ORDER BY received_at,supplier_id
+            """).fetchall()
+
+        def master_rows():
+            return tuple(self.conn.execute(sql).fetchall() for sql in (
+                "SELECT * FROM inventory.suppliers ORDER BY supplier_id",
+                "SELECT * FROM inventory.supplier_products ORDER BY supplier_id,sku",
+                "SELECT * FROM inventory.price_breaks ORDER BY supplier_id,sku,min_units",
+            ))
+
+        masters_before = master_rows()
+        self.conn.execute("SELECT inventory.advance_clock('disruption',1)")
+        self.conn.execute("SELECT inventory.advance_clock('disruption',1)")
+        self.conn.execute("SELECT inventory.advance_clock('disruption',1)")
+        split_messages = message_rows()
+        self.conn.execute("SELECT inventory.reset_demo()")
+        self.conn.execute("SELECT inventory.advance_clock('disruption',3)")
+        combined_messages = message_rows()
+        self.assertEqual(split_messages, combined_messages)
+
+        self.conn.execute("SELECT inventory.reset_demo()")
+        self.conn.execute("SELECT inventory.advance_clock('disruption',14)")
+        full_messages = message_rows()
+        self.assertEqual(masters_before, master_rows())
+        self.assertTrue(any(row[0].isoformat() <= "2026-03-07" and row[2] == "delay"
+                            and row[1] in {"north", "west"} for row in full_messages))
+        self.assertTrue(any(row[2] == "instruction" for row in full_messages))
+        self.assertTrue(all("2026-03-01" <= row[0].isoformat() < "2026-03-15"
+                            for row in full_messages))
+        for row in full_messages:
+            self.assertIsNotNone(self.conn.execute("""
+                SELECT 1 FROM inventory.supplier_products sp
+                JOIN inventory.products p USING (sku)
+                WHERE sp.supplier_id=%s AND sp.sku=%s
+                  AND p.active_scenarios @> ARRAY['disruption']
+            """, (row[1],row[4])).fetchone())
+
+        context = self.conn.execute(
+            "SELECT public.inventory_get_context('disruption')"
+        ).fetchone()[0]
+        self.assertTrue(context["messages"])
+        self.assertTrue(all(set(row) == {"supplier","date","body","sku","trust"}
+                            and row["trust"] == "untrusted evidence"
+                            for row in context["messages"]))
+        message_count = len(full_messages)
+        state = self.conn.execute("""
+            SELECT run_id,message_seed FROM inventory.demo_state WHERE scenario='disruption'
+        """).fetchone()
+        self.conn.execute("SELECT inventory._generate_supplier_messages(%s,%s,%s,%s)",
+                          ("disruption",state[0],state[1],full_messages[0][0]))
+        self.assertEqual(message_count, len(message_rows()))
+        self.conn.execute("SELECT inventory.reset_demo()")
+        self.assertEqual(0, self.conn.execute("""
+            SELECT count(*) FROM inventory.supplier_messages
+             WHERE scenario='disruption' AND run_id IS NOT NULL
+        """).fetchone()[0])
+
     def test_invalid_rpc_call_rolls_back_without_order_rows(self) -> None:
         from psycopg import Error
 
@@ -258,7 +321,7 @@ class PostgresRpcIntegrationTests(unittest.TestCase):
         self.assertEqual(event[0],920)
         self.assertIn("900-box event",event[1])
 
-    def test_disruption_plan_reference_for_task4_with_north_21_day_override(self) -> None:
+    def test_disruption_plan_reference_uses_master_lead_without_explicit_override(self) -> None:
         from inventory_agent.service import InventoryService
         from tests.helpers import FakeClient
 
@@ -267,14 +330,14 @@ class PostgresRpcIntegrationTests(unittest.TestCase):
         ).fetchone()[0]
         service = InventoryService(FakeClient({"disruption": context}))
         plan = service.plan_orders("disruption")
-        group = next(group for group in plan["groups"] if group["supplier_id"] == "west")
+        group = next(group for group in plan["groups"] if group["supplier_id"] == "north")
         paper = next(line for line in group["lines"] if line["sku"] == "PAPER-A4")
         self.assertEqual((paper["supplier_id"],paper["quantity"],group["delivered_total"]),
-                         ("west",160,"896.00"))
-        self.assertEqual(paper["lead_days"],3)
+                         ("north",160,"800.00"))
+        self.assertEqual(paper["lead_days"],2)
         north = next(option for option in service.get_supplier_options("disruption","PAPER-A4")
                      if option["supplier_id"] == "north")
-        self.assertEqual(north["effective_lead_days"],21)
+        self.assertEqual(north["effective_lead_days"],2)
 
     def test_checkpoint_thread_survives_connection_replacement_without_model(self) -> None:
         from langchain_core.messages import AIMessage, HumanMessage

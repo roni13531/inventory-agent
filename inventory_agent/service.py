@@ -144,7 +144,9 @@ class InventoryService:
 
     @staticmethod
     def _supplier_message_rows(context: Mapping[str, Any], sku: str | None = None) -> list[dict[str, Any]]:
-        return [dict(message) for message in InventoryService._rows(context.get("messages"))
+        return [{key: message.get(key) for key in ("supplier", "date", "body", "sku", "trust")
+                 if key != "sku" or message.get("sku") is not None}
+                for message in InventoryService._rows(context.get("messages"))
                 if sku is None or message.get("sku") in (None, sku)]
 
     def list_inventory(self, scenario: str) -> list[dict[str, Any]]:
@@ -283,15 +285,21 @@ class InventoryService:
                     return int(match.group(1)), {"message_id": msg.get("message_id"), "text": text}
         return master_lead, None
 
-    def get_supplier_options(self, scenario: str, sku: str) -> list[dict[str, Any]]:
+    def get_supplier_options(self, scenario: str, sku: str,
+                             lead_time_overrides: Mapping[str, int] | None = None) -> list[dict[str, Any]]:
         context = self._context(scenario)
         if sku not in self._product_map(context):
             raise ValueError(f"SKU is not active in scenario {scenario}: {sku}")
+        overrides = dict(lead_time_overrides or {})
+        if any(type(days) is not int or days <= 0 for days in overrides.values()):
+            raise ValueError("lead-time overrides must be positive integer days")
         options = []
         for (supplier_id, item_sku), item in self._supplier_items(context).items():
             if item_sku != sku:
                 continue
-            lead, evidence = self._parse_lead_override(context, supplier_id, sku, int(item["lead_days"]))
+            lead = overrides.get(supplier_id, int(item["lead_days"]))
+            evidence = ({"source": "explicit model-supplied override", "lead_days": lead}
+                        if supplier_id in overrides else None)
             supplier = item["supplier"]
             options.append({
                 "supplier_id": supplier_id,
@@ -312,6 +320,9 @@ class InventoryService:
                     for br in self._rows(item.get("price_breaks"))
                 ],
             })
+        unknown_suppliers = set(overrides) - {row["supplier_id"] for row in options}
+        if unknown_suppliers:
+            raise ValueError("lead-time override supplier is not an option for this SKU")
         return sorted(options, key=lambda row: (row["effective_lead_days"], row["unit_price"], row["supplier_id"]))
 
     def _basket(self, context: Mapping[str, Any], supplier_id: str,

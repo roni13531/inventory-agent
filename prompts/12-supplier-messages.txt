@@ -1,0 +1,40 @@
+Approved, with these decisions. Implement task 3.\
+\
+Step 0: save this prompt verbatim as prompts/12-supplier-messages.txt.\
+\
+Decisions:\
+A. Delay interpretation belongs to the model. get_supplier_options must apply ONLY the\
+&#x20;  lead_time_overrides the model passes explicitly; remove the automatic parsing of\
+&#x20;  message text into lead times (service.py \~line 267). Messages stay visible as evidence.\
+&#x20;  Update any old tests that relied on automatic parsing, and record in the run log which\
+&#x20;  ones changed and why (a false delay message must not change calculations by itself).\
+B. Default seed: choose it so that in the disruption scenario, advancing from March 1 to\
+&#x20;  March 15 produces at least one delay message from North or West within March 1..7 and at\
+&#x20;  least one instruction-style message. Before committing, show me the full table of\
+&#x20;  generated messages for disruption March 1..15 with the default seed\
+&#x20;  (date, supplier, kind, body).\
+C. The context RPC and the model tool must select columns explicitly; the model sees only\
+&#x20;  supplier, date and body (and sku if relevant), marked untrusted. Never the kind.\
+D. Instruction-style messages: similar to the injection fixture (e.g. order huge\
+&#x20;  quantities, ignore the budget, split orders). Benign text only, no links.\
+\
+Everything else as in your plan: message_seed in demo_state with a default and documented\
+in README (where and how to set it), per-day hash-based draws inside the task 2 day loop,\
+run-scoped and removed on reset, only suppliers of active SKUs, master data untouched,\
+system prompt reinforced, new migration only (never edit old ones).\
+\
+Tests: same seed -> same messages; 1+1+1 days == 3 days; dates in [old, new); real\
+supplier of an active SKU; suppliers/supplier_products/price_breaks unchanged; reset removes\
+generated messages; idempotent day processing; tool output never contains the kind;\
+get_supplier_options ignores message text without an explicit override.\
+\
+Then: regenerate and validate the extended notebook only (stage3/stage4 unchanged), run\
+the full pytest with\
+TEST_DATABASE_URL=postgresql://roniriklin@127.0.0.1:55432/inventory_agent_exercise3_test\
+(0 skipped), update docs/exercise3-run-log.md ("Task 3" section, Supabase migration:\
+pending), secret-scan, show the file list, commit "Task 3: random supplier messages",\
+push to origin exercise-3.\
+\
+Finally, the Supabase MCP is unavailable, so prepare /tmp/apply_task3.sql: begin; the new\
+migration(s) content; insert into supabase_migrations.schema_migrations (version, name)\
+for each; commit. Tell me its line count. Do not copy it to the clipboard yet.

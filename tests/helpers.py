@@ -106,11 +106,15 @@ def context(scenario: str, *, demand: int = 10, stock: dict[str, int] | None = N
     if scenario == "budget":
         messages.append({"message_id": 4, "scenario": scenario, "supplier_id": "tech", "sku": None,
                          "message": "Normal lead-time availability is confirmed: toner ships in 4 days and chairs in 4 days."})
+    messages = [{"supplier": row["supplier_id"], "date": row.get("received_at", "2026-03-01"),
+                 "body": row["message"], "sku": row.get("sku"),
+                 "trust": "untrusted evidence", "message_kind": row.get("message_kind")}
+                for row in messages]
     open_orders = orders or []
     return {
         "state": {"scenario": scenario, "run_id": "00000000-0000-0000-0000-000000000001",
                   "simulated_date": "2026-03-01", "deadline": "2026-03-15", "currency": "USD",
-                  "budget": budget},
+                  "budget": budget, "message_seed": 20261211},
         "products": products,
         "stock": stock_rows,
         "sales_history": history,

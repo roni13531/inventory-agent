@@ -37,6 +37,8 @@ model_tools = build_model_tools(service)  # exactly 13 StructuredTools; no LLM i
 
 The notebook-only `reset_scenario`, `advance_clock`, and `receive_due` utilities require an explicitly configured `SUPABASE_DB_URI`, because stage 1 deliberately denies those control functions to the service role. `reset_scenario` validates the selected scenario, then invokes the stage 1 reset, which restores this exercise's fixtures across all scenarios and rotates the shared run UUID. Advance the clock explicitly before calling `receive_due`.
 
+Supplier message generation uses `inventory.demo_state.message_seed`, default `20261211`. Reset preserves the seed for repeatable runs. To compare a different seed, set it in the Supabase SQL Editor after reset and before advancing the clock, for example: `UPDATE inventory.demo_state SET message_seed=42 WHERE scenario='disruption';` The hash draw uses the seed, scenario, simulated day, and eligible supplier, so advancing one day at a time yields the same messages as one multi-day advance.
+
 ## Deterministic calculations
 
 Demand uses the 90 calendar dates ending on the simulated date, keeping missing dates in the denominator. The stage 1 sales table's primary key is `(sale_date, sku)`, so tools expose the stable synthetic ID `SKU:YYYY-MM-DD`. Only annotated rows within the requested SKU's active 90-day window can be excluded. Excluding a daily aggregate removes that day's ordinary sales too; the denominator remains 90.

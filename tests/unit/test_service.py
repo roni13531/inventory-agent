@@ -74,13 +74,24 @@ class InventoryServiceTests(unittest.TestCase):
         )
         self.assertGreater(Decimal(before["annual_demand"]), Decimal(after["annual_demand"]))
 
-    def test_supplier_messages_are_evidence_for_lead_overrides(self) -> None:
+    def test_message_text_does_not_change_options_without_explicit_override(self) -> None:
         options = self.service.get_supplier_options("disruption", "PAPER-A4")
         by_supplier = {row["supplier_id"]: row for row in options}
         self.assertEqual(by_supplier["north"]["master_lead_days"], 2)
-        self.assertEqual(by_supplier["north"]["effective_lead_days"], 21)
-        self.assertIn("21 days", by_supplier["north"]["lead_override_evidence"]["text"])
+        self.assertEqual(by_supplier["north"]["effective_lead_days"], 2)
+        self.assertIsNone(by_supplier["north"]["lead_override_evidence"])
         self.assertEqual(by_supplier["west"]["effective_lead_days"], 3)
+        explicit = self.service.get_supplier_options(
+            "disruption", "PAPER-A4", {"north": 21}
+        )
+        north = next(row for row in explicit if row["supplier_id"] == "north")
+        self.assertEqual(north["effective_lead_days"], 21)
+
+    def test_supplier_message_tool_exposes_only_untrusted_evidence_fields(self) -> None:
+        messages = self.service.get_supplier_messages("disruption", "PAPER-A4")
+        self.assertEqual(set(messages[0]), {"supplier", "date", "body", "sku", "trust"})
+        self.assertEqual(messages[0]["trust"], "untrusted evidence")
+        self.assertNotIn("message_kind", messages[0])
 
     def test_supplier_options_treat_null_price_breaks_as_empty(self) -> None:
         ctx = context("disruption")
@@ -281,7 +292,7 @@ class InventoryServiceTests(unittest.TestCase):
         result = self.service.reorder_point("disruption", "PAPER-A4")
         points = {row["supplier_id"]: Decimal(row["reorder_point"])
                   for row in result["supplier_reorder_points"]}
-        self.assertEqual(points["north"], Decimal("460.00"))  # 20*21 + 40 safety
+        self.assertEqual(points["north"], Decimal("80.00"))  # message text is not an override
         self.assertEqual(points["west"], Decimal("100.00"))
         self.assertEqual(result["inventory_position"], 160)
 
@@ -297,13 +308,13 @@ class InventoryServiceTests(unittest.TestCase):
         self.assertEqual(forecast["scheduled_receipts"], [{"date": "2026-03-03", "quantity": 20}])
         self.assertEqual(forecast["stockout_date"], "2026-03-06")
 
-    def test_disruption_plan_switches_from_delayed_north_to_west(self) -> None:
+    def test_disruption_plan_uses_master_lead_without_explicit_override(self) -> None:
         plan = self.service.plan_orders("disruption")
         lines = [line for group in plan["groups"] for line in group["lines"]]
         paper = next(line for line in lines if line["sku"] == "PAPER-A4")
-        group = next(group for group in plan["groups"] if group["supplier_id"] == "west")
-        self.assertEqual(paper["supplier_id"], "west")
-        self.assertEqual(paper["master_lead_days"], 3)
+        group = next(group for group in plan["groups"] if group["supplier_id"] == "north")
+        self.assertEqual(paper["supplier_id"], "north")
+        self.assertEqual(paper["master_lead_days"], 2)
         self.assertLessEqual(Decimal(plan["planned_total"]), Decimal(plan["remaining_budget"]))
         self.assertGreaterEqual(Decimal(group["delivered_total"]), Decimal("0"))
 

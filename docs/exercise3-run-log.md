@@ -55,6 +55,31 @@ the agent reported 20 reams of A4 in stock. After advancing two more days to 202
 the agent reported March 8 sold 20 / unmet 0 and March 9 sold 0 / unmet 22, with current
 stock 0. The budget remained unchanged at $20,000.
 
+## Task 3: Random supplier messages
+
+Implementation is in `20261202130000_random_supplier_messages.sql`; **Supabase migration:
+pending manual application in the SQL Editor**. It adds `demo_state.message_seed` (default
+`20261211`), generates deterministic run-scoped messages in the task 2 per-day clock loop,
+and removes generated rows on reset. Message kind is stored for internal tests but the
+context RPC and model tool expose only supplier, date, body, optional SKU, and an untrusted
+evidence marker. The README documents how to set the seed.
+
+Delay interpretation now belongs to the model: `get_supplier_options` uses only explicitly
+passed `lead_time_overrides`; message text alone does not affect calculated leads. The unit
+test that previously asserted automatic parsing of the disruption message was changed to
+assert master lead days remain in effect without an override and that an explicit override
+is applied. The reorder-point and plan-selection unit expectations were also changed to use
+master leads in the absence of an explicit override. This protects against false delay text
+changing calculations by itself.
+
+The task 4 planning reference above assumes North's 21-day delay as an explicit model-supplied
+override. A fresh run without that override uses North's two-day master lead. The extended
+notebook was regenerated; the frozen Stage 3 and Stage 4 notebooks have no changes. The full
+PostgreSQL-backed suite passed **55 tests, 9 subtests, 0 skipped**. `git diff --check` passed.
+A pattern-based secret scan found no credential-shaped values in changed files; dedicated
+`gitleaks`/`trufflehog` binaries were unavailable. Manual UI verification remains pending
+until the migration is applied in Supabase.
+
 ## Known limitations
 
 - Supabase MCP OAuth refresh failure in Codex.
