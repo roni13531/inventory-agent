@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "notebooks" / "inventory_agent_stage4.ipynb"
+EXTENDED_OUT = ROOT / "notebooks" / "inventory_agent_extended.ipynb"
 
 
 def source_cell(title: str, path: str, remove: tuple[str, ...] = ()) -> dict:
@@ -130,3 +132,35 @@ for index, cell in enumerate(notebook["cells"]):
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text(json.dumps(notebook, indent=2, ensure_ascii=False) + "\n")
 print(OUT)
+
+
+extended = deepcopy(notebook)
+extended["metadata"]["colab"]["name"] = EXTENDED_OUT.name
+close_index = next(
+    index for index, cell in enumerate(extended["cells"])
+    if cell["cell_type"] == "markdown" and "## Close connections" in "".join(cell["source"])
+)
+ui_source = source_cell(
+    "Gradio Blocks user interface",
+    "inventory_agent/ui.py",
+    (
+        "from .agent import (\n    MAX_GRAPH_STEPS,\n    assert_model_tool_surface,\n    new_scenario_thread,\n)\n",
+        "from .notebook_utils import (\n    SCENARIOS,\n    advance_clock,\n    receive_due,\n    reset_scenario,\n)\n",
+    ),
+)
+extended_cells = [
+    md("""## Launch the Gradio interface
+
+This optional interface uses the graph, tools, Supabase client, and retained checkpoint connection initialized above. Human controls reset a selected fixture and advance the active scenario clock; these controls are not exposed to the model. The public Colab link should be shared only with people you intend to access this exercise.
+"""),
+    code("%pip -q install gradio==6.32.0\n"),
+    ui_source,
+    code("""gradio_app = build_app(GRAPH, service, MODEL_TOOLS)
+gradio_app.queue().launch(share=True, server_name="0.0.0.0")
+"""),
+]
+extended["cells"][close_index:close_index] = extended_cells
+for index, cell in enumerate(extended["cells"]):
+    cell["id"] = f"extended-{index:02d}"
+EXTENDED_OUT.write_text(json.dumps(extended, indent=2, ensure_ascii=False) + "\n")
+print(EXTENDED_OUT)

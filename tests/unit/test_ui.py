@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+from inventory_agent import ui
+from inventory_agent.service import InventoryService
+from inventory_agent.tools import build_model_tools
+
+
+def test_status_panel_formats_current_run_date_budget_and_orders():
+    context = {
+        "state": {
+            "scenario": "disruption",
+            "run_id": "current-run",
+            "simulated_date": "2026-03-04",
+            "budget": "20000.00",
+        },
+        "suppliers": [
+            {"supplier": {"supplier_id": "west", "name": "West Office"}}
+        ],
+        "open_orders": [
+            {
+                "run_id": "old-run",
+                "supplier_id": "west",
+                "status": "received",
+                "total": "900.00",
+                "due_date": "2026-03-02",
+            },
+            {
+                "run_id": "current-run",
+                "supplier_id": "west",
+                "status": "sent",
+                "total": "125.50",
+                "due_date": "2026-03-08",
+            },
+        ],
+    }
+
+    panel = ui.format_status(context)
+
+    assert "2026-03-04" in panel
+    assert "$19,874.50 of $20,000.00" in panel
+    assert "West Office | sent | $125.50 | 2026-03-08" in panel
+    assert "2026-03-02" not in panel
+
+
+def test_history_rebuilds_visible_messages_from_checkpointer_state():
+    snapshot = SimpleNamespace(
+        values={
+            "messages": [
+                HumanMessage(content="Check paper stock."),
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {"name": "list_inventory", "args": {"scenario": "disruption"}, "id": "t1"}
+                    ],
+                ),
+                ToolMessage(content="internal result", name="list_inventory", tool_call_id="t1"),
+                AIMessage(content="Paper stock is 160 units."),
+            ]
+        }
+    )
+
+    class CheckpointerGraph:
+        def __init__(self):
+            self.config = None
+
+        def get_state(self, config):
+            self.config = config
+            return snapshot
+
+    graph = CheckpointerGraph()
+
+    history = ui.rebuild_history(graph, "disruption:stable-thread")
+
+    assert history == [
+        {"role": "user", "content": "Check paper stock."},
+        {"role": "assistant", "content": "Paper stock is 160 units."},
+    ]
+    assert graph.config["configurable"]["thread_id"] == "disruption:stable-thread"
+
+
+def test_reset_and_clock_handlers_call_notebook_rpc_helpers(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ui, "reset_scenario", lambda scenario: calls.append(("reset", scenario)) or "run-2")
+    monkeypatch.setattr(ui, "new_scenario_thread", lambda scenario: f"{scenario}:new-thread")
+
+    saved_state, run_id, thread_id = ui.handle_reset("budget", None)
+
+    assert calls == [("reset", "budget")]
+    assert run_id == "run-2"
+    assert thread_id == "budget:new-thread"
+    assert saved_state["scenario"] == "budget"
+
+    monkeypatch.setattr(
+        ui, "advance_clock", lambda scenario, days: calls.append(("advance", scenario, days)) or "2026-03-05"
+    )
+    monkeypatch.setattr(
+        ui, "receive_due", lambda scenario: calls.append(("receive", scenario)) or 2
+    )
+
+    new_date, received, _key, scenario = ui.handle_clock(4, saved_state)
+
+    assert calls[-2:] == [("advance", "budget", 4), ("receive", "budget")]
+    assert (new_date, received, scenario) == ("2026-03-05", 2, "budget")
+
+
+def test_model_tool_list_has_no_human_reset_or_clock_controls():
+    tools = build_model_tools(InventoryService(object()))
+    ui._tool_names(tools)
+
+    forbidden = ("reset", "receive", "clock", "advance")
+    assert not any(any(word in tool.name.lower() for word in forbidden) for tool in tools)
+
+
+def test_chat_streams_tool_names_without_arguments_and_returns_answer(monkeypatch):
+    class FakeGraph:
+        def __init__(self):
+            self.messages = []
+
+        def get_state(self, _config):
+            return SimpleNamespace(values={"messages": self.messages})
+
+        def stream(self, inputs, *, config, stream_mode):
+            assert config["configurable"]["thread_id"]
+            assert stream_mode == "updates"
+            self.messages.extend(inputs["messages"])
+            tool_call = AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "list_inventory",
+                        "args": {"scenario": "disruption", "private": "must not render"},
+                        "id": "tool-1",
+                    }
+                ],
+            )
+            yield {"agent": {"messages": [tool_call]}}
+            self.messages.append(ToolMessage(content="tool result", name="list_inventory", tool_call_id="tool-1"))
+            yield {"tools": {"messages": [self.messages[-1]]}}
+            answer = AIMessage(content="Paper stock is available.")
+            self.messages.append(answer)
+            yield {"agent": {"messages": [answer]}}
+
+    class FakeService:
+        @staticmethod
+        def _context(_scenario):
+            return {
+                "state": {
+                    "scenario": "disruption", "run_id": "r1",
+                    "simulated_date": "2026-03-01", "budget": "20000.00",
+                },
+                "open_orders": [],
+            }
+
+    monkeypatch.setattr(ui, "new_scenario_thread", lambda scenario: f"{scenario}:fake-thread")
+    state_key, _conversation = ui._conversation(None)
+    updates = list(ui._stream_turn(FakeGraph(), FakeService(), "Check paper", {"session_key": state_key}))
+
+    progress = [update[2] for update in updates]
+    assert "Calling tool: list_inventory" in progress
+    assert all("must not render" not in item for item in progress)
+    assert updates[-1][0][-1] == {"role": "assistant", "content": "Paper stock is available."}
+    assert "Simulated date" in updates[-1][3]
