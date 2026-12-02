@@ -36,7 +36,23 @@ $896.00. North's effective lead remains 21 days; the weekday-aligned 90-day pape
 yields a 160-unit requirement. The exercise expects 520 reams for $2,937; this difference
 will be addressed in task 4.
 
-Supabase migration: pending
+The Supabase MCP could not be used: “OAuth token refresh failed”; removing and re-adding
+the MCP in Settings and restarting the app did not trigger a new login.
+
+Workaround: `20261202120000_sales_continue_over_time.sql` was applied manually in the
+Supabase Dashboard SQL Editor, wrapped in `begin`/`commit`, with an insert into
+`supabase_migrations.schema_migrations` (`version` `20261202120000`, `name`
+`sales_continue_over_time`) so the migration history stays consistent.
+
+Verification in the SQL Editor (read-only):
+
+- PAPER-A4 seed rows Feb 22–28: Sun 20, Mon 22, Tue 20, Wed 20, Thu 22, Fri 24, Sat 12.
+- PENS-BLUE on 2026-02-14 unchanged: 920 units, note about the one-off 900-box event.
+- No sales rows on or after the simulated date (0 rows).
+
+## Known limitations
+
+- Supabase MCP OAuth refresh failure in Codex.
 
 ## Task 1: Gradio UI
 
